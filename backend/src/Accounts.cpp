@@ -1,5 +1,6 @@
 #include "Accounts.h"
 
+#include "Wof.h"
 #include "utils/Files.h"
 #include "utils/Strings.h"
 
@@ -198,7 +199,7 @@ std::variant<Account, std::vector<FieldError>> Account::fromDraft(const Json& dr
     const std::string path = trimmed(stringField(draft, "gwPath"));
     if (path.empty()) {
         errors.push_back({"gwPath", "Enter a path to Gw.exe."});
-    } else if (!std::filesystem::is_regular_file(pathFromUtf8(path))) {
+    } else if (std::error_code error; !std::filesystem::is_regular_file(pathFromUtf8(path), error) && !wofProblem(pathFromUtf8(path))) {
         errors.push_back({"gwPath", "Gw.exe was not found at that path."});
     }
     if (!errors.empty()) {
