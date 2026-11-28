@@ -116,8 +116,10 @@ ModSelection ModSelection::withGmod(const fs::path& gmod) const {
 
 bool modFileExists(const std::string& fileName) {
     const auto file = gameFilePath(fileName);
+    if (!file) return false;
     std::error_code error;
-    return file && fs::is_regular_file(*file, error);
+    // A compacted file is there; the WOF issue reports it.
+    return fs::is_regular_file(*file, error) || wofProblem(*file).has_value();
 }
 
 Json refreshedMod(Json mod) {

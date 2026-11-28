@@ -6,7 +6,6 @@
 #include "Launch.h"
 #include "ModFiles.h"
 #include "utils/Files.h"
-#include "Wof.h"
 #include "Launch.h"
 
 namespace gwl {
@@ -30,11 +29,6 @@ std::vector<std::unique_ptr<Issue>> checkModsMissing(const Account& account) {
     std::vector<std::unique_ptr<Issue>> missing;
     for (const Mod& mod : account.mods) {
         if (!mod.active) {
-            continue;
-        }
-        // A compacted file is there, and checkWofProblems reports it instead. A shortcut counts when its target does.
-        const auto modFile = gameFilePath(mod.fileName);
-        if (modFile && wofProblem(*modFile)) {
             continue;
         }
         if (!modFileExists(mod.fileName)) {
