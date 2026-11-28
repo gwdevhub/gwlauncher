@@ -84,3 +84,7 @@ docker build --target export --output "type=local,dest=$host_root/bin" \
     -f "$host_root/Dockerfile" "$host_root"
 
 echo "Built $presets into $root/bin"
+
+if [[ "$target" == linux || "$target" == all ]]; then
+    "$root/backend/packaging/appimage/build-appimage.sh"
+fi

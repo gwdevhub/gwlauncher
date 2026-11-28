@@ -1,8 +1,10 @@
+#include <cstdlib>
 #include <stdexcept>
 #include <string>
 #include <system_error>
 
 #include "LauncherUpdate.h"
+#include "Shell.h"
 
 namespace gwl {
 
@@ -15,9 +17,14 @@ std::string oldName(const std::filesystem::path& current) {
 
 }  // namespace
 
-// The release's own binary, GW_Launcher, which the launcher downloads and puts in place of itself.
+// Only an AppImage can update itself: a plain build has no file the release's AppImage could replace.
 const char* launcherAssetName() {
-    return "GW_Launcher";
+    return std::getenv("APPIMAGE") ? "GW_Launcher.AppImage" : nullptr;
+}
+
+std::filesystem::path launcherInstallPath() {
+    const char* appImage = std::getenv("APPIMAGE");
+    return appImage && *appImage ? std::filesystem::path(appImage) : executablePath();
 }
 
 void installLauncherRelease(const std::filesystem::path& current, const std::filesystem::path& staged) {

@@ -43,8 +43,13 @@ std::uint32_t currentBuild();
 void downloadLauncherRelease(const LauncherRelease& release, const std::filesystem::path& dest, const std::atomic<bool>& cancel,
                              const ProgressReport& report);
 
-// The release asset the launcher downloads to update itself: GW_Launcher.exe on Windows, GW_Launcher on Linux.
+// The release asset the launcher downloads to update itself: GW_Launcher.exe on Windows, the AppImage on Linux. Nothing when this
+// launcher can't update itself, so the update prompt opens the release page instead.
 const char* launcherAssetName();
+
+// The file an update replaces and a restart starts: the AppImage that is running, or else the executable. Implemented in
+// platform/<os>/LauncherUpdate.cpp.
+std::filesystem::path launcherInstallPath();
 
 // Puts the downloaded release in place of the running launcher. The old files are kept until the swap has worked. Throws
 // std::runtime_error with the reason when it fails. Implemented in platform/<os>/LauncherUpdate.cpp.

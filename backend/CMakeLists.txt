@@ -143,6 +143,17 @@ if(EXISTS "${GWL_FRONTEND}/dist/index.html")
     # The release names the launcher GW_Launcher, which older launchers look for in the release.
     set_target_properties(gwlauncher PROPERTIES OUTPUT_NAME GW_Launcher)
 
+    # The shipped Linux launcher is stripped, and its symbols go to GW_Launcher.debug, which it links to (as GWToolbox's Linux launcher does).
+    if(UNIX AND NOT APPLE)
+        find_program(GWL_OBJCOPY NAMES objcopy llvm-objcopy REQUIRED)
+        set(GWL_DEBUG_FILE "$<TARGET_FILE_DIR:gwlauncher>/GW_Launcher.debug")
+        add_custom_command(TARGET gwlauncher POST_BUILD
+            COMMAND "${GWL_OBJCOPY}" --only-keep-debug "$<TARGET_FILE:gwlauncher>" "${GWL_DEBUG_FILE}"
+            COMMAND "${GWL_OBJCOPY}" --strip-all "--add-gnu-debuglink=${GWL_DEBUG_FILE}" "$<TARGET_FILE:gwlauncher>"
+            COMMENT "Splitting the debug info of GW_Launcher into GW_Launcher.debug"
+            VERBATIM)
+    endif()
+
     if(WIN32)
         target_link_options(gwlauncher PRIVATE -mwindows -static)
     else()

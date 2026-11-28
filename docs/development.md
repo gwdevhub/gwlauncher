@@ -92,7 +92,7 @@ The container builds into `backend/build-docker`, so it never shares a CMake cac
 
 ## Packaging
 
-- `backend/packaging/appimage/build-appimage.sh` packs `bin/linux/release/GW_Launcher` into `bin/linux/appimage/GW_Launcher-x86_64.AppImage`. It needs `appimagetool` on `PATH`, or `APPIMAGETOOL` set to its path. The AppImage uses the host's GTK 3 and WebKitGTK 4.1.
+- `backend/packaging/appimage/build-appimage.sh` packs `bin/linux/release/GW_Launcher` into `bin/linux/appimage/GW_Launcher.AppImage`. It needs `appimagetool` on `PATH`, or `APPIMAGETOOL` set to its path. The AppImage uses the host's GTK 3 and WebKitGTK 4.1.
 
 ## Environment overrides
 

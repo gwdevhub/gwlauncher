@@ -4,12 +4,17 @@
 #include <vector>
 
 #include "LauncherUpdate.h"
+#include "Shell.h"
 #include "utils/Files.h"
 
 namespace gwl {
 
 const char* launcherAssetName() {
     return "GW_Launcher.exe";
+}
+
+std::filesystem::path launcherInstallPath() {
+    return executablePath();
 }
 
 void installLauncherRelease(const std::filesystem::path& current, const std::filesystem::path& staged) {

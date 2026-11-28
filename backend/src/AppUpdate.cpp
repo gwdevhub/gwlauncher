@@ -23,7 +23,7 @@ namespace launcher {
 
 void AppState::checkLauncherUpdate() {
     std::thread([this] {
-        const std::filesystem::path current = gwl::executablePath();
+        const std::filesystem::path current = gwl::launcherInstallPath();
         gwl::removeLauncherLeftovers(current);
         // A build that doesn't know its commit count doesn't check for updates.
         const std::uint32_t build = gwl::currentBuild();

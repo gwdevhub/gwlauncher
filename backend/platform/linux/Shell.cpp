@@ -126,6 +126,11 @@ fs::path executablePath() {
 }
 
 fs::path launcherFolder() {
+    // An AppImage runs from a read-only mount, so its data sits beside the .AppImage file that the runtime names.
+    const char* appImage = std::getenv("APPIMAGE");
+    if (appImage && *appImage) {
+        return fs::path(appImage).parent_path();
+    }
     return executablePath().parent_path();
 }
 

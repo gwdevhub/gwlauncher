@@ -62,3 +62,4 @@ node_modules/
 
 # The launcher writes its stylesheet override beside itself.
 GWLauncher.override.css
+.toolchain/

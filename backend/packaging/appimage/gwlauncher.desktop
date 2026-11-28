@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=GW Launcher
+Comment=Launches Guild Wars accounts
+Exec=AppRun %u
+Icon=gwlauncher
+StartupWMClass=gwl_launcher
+Terminal=false
+Categories=Game;
