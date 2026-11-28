@@ -32,7 +32,7 @@ const FALLBACK: LatestRelease = {
 
 // The release assets by exact name, as the release workflow publishes them.
 const WINDOWS_ASSET = 'GW_Launcher.exe';
-const LINUX_ASSET = 'GW_Launcher';
+const LINUX_ASSET = 'GW_Launcher.AppImage';
 
 export async function getLatestRelease(): Promise<LatestRelease> {
   try {

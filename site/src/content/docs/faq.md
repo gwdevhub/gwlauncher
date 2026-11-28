@@ -60,8 +60,10 @@ You can encrypt `Accounts.json` behind a master password. See
 
 ### Is there a Linux version?
 
-GW Launcher is Windows only. Many players run it under Wine/Proton, but it isn't officially
-supported.
+Yes. The Linux build is a single file, **`GW_Launcher.AppImage`**, on the
+[releases page](https://github.com/gwdevhub/gwlauncher/releases). Make it executable and run it.
+Guild Wars runs through Wine or Proton, and those setups aren't officially supported, so expect
+some setup work.
 
 ### How do I launch one account directly from my desktop?
 
