@@ -54,6 +54,8 @@ jobs:
                     mkdir -p release
                     cp bin/windows/GW_Launcher.exe release/GW_Launcher.exe
                     cp bin/windows/GW_Launcher.exe release/GW_Launcher_Framework_Dependent.exe
+                    # The Windows exes are stripped, so their symbols ship as GW_Launcher.exe.debug.gz for crash reports.
+                    gzip -c bin/windows/GW_Launcher.exe.debug > release/GW_Launcher.exe.debug.gz
                     cp bin/linux/appimage/GW_Launcher.AppImage release/GW_Launcher.AppImage
                     # The launcher is stripped, so its symbols ship beside it, compressed, for crash reports.
                     gzip -c bin/linux/release/GW_Launcher.debug > release/GW_Launcher.debug.gz
@@ -116,6 +118,7 @@ jobs:
                         release/GW_Launcher.exe \
                         release/GW_Launcher_Framework_Dependent.exe \
                         release/GW_Launcher.AppImage \
+                        release/GW_Launcher.exe.debug.gz \
                         release/GW_Launcher.debug.gz
 
             # A release made with the workflow token doesn't trigger other workflows, so the site is rebuilt here to pick it up.

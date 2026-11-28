@@ -154,6 +154,17 @@ if(EXISTS "${GWL_FRONTEND}/dist/index.html")
             VERBATIM)
     endif()
 
+    # The Windows launcher's symbols go to GW_Launcher.exe.debug, which gdb loads by name, as GWToolbox's DLL split does.
+    if(WIN32)
+        find_program(GWL_MINGW_OBJCOPY NAMES x86_64-w64-mingw32-objcopy REQUIRED)
+        set(GWL_WIN_DEBUG_FILE "$<TARGET_FILE_DIR:gwlauncher>/GW_Launcher.exe.debug")
+        add_custom_command(TARGET gwlauncher POST_BUILD
+            COMMAND "${GWL_MINGW_OBJCOPY}" --only-keep-debug "$<TARGET_FILE:gwlauncher>" "${GWL_WIN_DEBUG_FILE}"
+            COMMAND "${GWL_MINGW_OBJCOPY}" --strip-all "$<TARGET_FILE:gwlauncher>"
+            COMMENT "Splitting the debug info of GW_Launcher.exe into GW_Launcher.exe.debug"
+            VERBATIM)
+    endif()
+
     if(WIN32)
         target_link_options(gwlauncher PRIVATE -mwindows -static)
     else()
