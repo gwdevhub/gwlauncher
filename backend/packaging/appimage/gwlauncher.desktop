@@ -4,6 +4,6 @@ Name=GW Launcher
 Comment=Launches Guild Wars accounts
 Exec=AppRun %u
 Icon=gwlauncher
-StartupWMClass=gwl_launcher
+StartupWMClass=GW_Launcher
 Terminal=false
 Categories=Game;

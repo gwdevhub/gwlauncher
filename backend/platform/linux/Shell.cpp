@@ -90,7 +90,7 @@ std::string execQuote(const std::string& argument) {
 std::string desktopEntry(const std::string& name, const std::string& description, const std::string& exec, const std::string& icon,
                          const std::string& workdir) {
     return "[Desktop Entry]\nType=Application\nName=" + name + "\nComment=" + description + "\nExec=" + exec + "\nIcon=" + icon +
-           "\nStartupWMClass=gwl_launcher\nPath=" + workdir + "\nTerminal=false\nCategories=Game;\n";
+           "\nStartupWMClass=GW_Launcher\nPath=" + workdir + "\nTerminal=false\nCategories=Game;\n";
 }
 
 }  // namespace
