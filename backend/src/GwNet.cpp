@@ -2,8 +2,6 @@
 
 #include <chrono>
 #include <cstdio>
-#include <mutex>
-#include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -11,6 +9,7 @@
 #include "Network.h"
 #include "utils/Bytes.h"
 #include "utils/Crc.h"
+#include "utils/TimedCache.h"
 
 namespace gwl {
 
@@ -115,28 +114,16 @@ GwFileInfo latestGwInfo() {
 
 namespace {
 
-// The cached answer. The mutex is held while ArenaNet is asked, so a round of checks that all miss the cache makes one request.
-std::mutex cacheMutex;
-std::optional<GwFileInfo> cachedInfo;
-std::chrono::steady_clock::time_point cachedAt;
+TimedCache<GwFileInfo> latestCache{std::chrono::minutes(5)};
 
 }  // namespace
 
 GwFileInfo cachedLatestGwInfo() {
-    const std::chrono::minutes lifetime{5};
-    std::lock_guard<std::mutex> lock(cacheMutex);
-    const auto now = std::chrono::steady_clock::now();
-    if (cachedInfo && now - cachedAt < lifetime) {
-        return *cachedInfo;
-    }
-    cachedInfo = latestGwInfo();
-    cachedAt = now;
-    return *cachedInfo;
+    return latestCache.get(latestGwInfo);
 }
 
 void clearCachedLatestGwInfo() {
-    std::lock_guard<std::mutex> lock(cacheMutex);
-    cachedInfo.reset();
+    latestCache.clear();
 }
 
 GwDownload downloadOpened(GwOpenDownload& open, const std::atomic<bool>& cancel, const std::function<void(std::size_t, std::size_t)>& progress) {

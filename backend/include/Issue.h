@@ -48,6 +48,8 @@ std::unique_ptr<Issue> checkSteamNotInstalled(const Account& account, const Mach
 std::unique_ptr<Issue> checkProtonMissing(const Account& account, const MachineFacts& facts);
 std::unique_ptr<Issue> checkWineMissing(const Account& account, const MachineFacts& facts);
 std::unique_ptr<Issue> checkGModMissing(const Account& account);
+// The gMod.dll beside the launcher is older than the latest release. Needs the network, and an account whose check can't reach it has no issue.
+std::unique_ptr<Issue> checkGModOutdated(const Account& account);
 std::vector<std::unique_ptr<Issue>> checkModsMissing(const Account& account);
 std::vector<std::unique_ptr<Issue>> checkModsInvalid(const Account& account);
 std::vector<std::unique_ptr<Issue>> checkTexmodsInvalid(const Account& account);

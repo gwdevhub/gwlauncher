@@ -3,11 +3,11 @@
 #include <cstdlib>
 #include <stdexcept>
 
-#include "utils/Crypto.h"
-#include "utils/Files.h"
-#include "utils/Strings.h"
+#include "GitHub.h"
 #include "Messages.h"
 #include "Process.h"
+#include "utils/Files.h"
+#include "utils/Strings.h"
 
 #ifndef GWL_BUILD
 #define GWL_BUILD 0
@@ -33,14 +33,10 @@ std::optional<std::uint32_t> revisionOfTag(const std::string& tag) {
     return stringToUint32(number);
 }
 
-std::optional<LauncherRelease> releaseFromJson(const std::string& releasesJson) {
-    const Json releases = Json::parse(releasesJson, nullptr, false);
-    if (releases.is_discarded() || !releases.is_array()) {
-        throw std::runtime_error("GitHub returned no release list.");
-    }
+std::optional<LauncherRelease> releaseFromJson(const Json& releases) {
     const char* const asset = launcherAssetName();
     for (const Json& release : releases) {
-        if (release.value("draft", false) || release.value("prerelease", false)) {
+        if (!isPublished(release)) {
             continue;
         }
         const auto revision = release.contains("tag_name") && release["tag_name"].is_string() ? revisionOfTag(release["tag_name"])
@@ -56,29 +52,18 @@ std::optional<LauncherRelease> releaseFromJson(const std::string& releasesJson) 
         if (!asset) {
             return result;
         }
-        if (!release.contains("assets") || !release["assets"].is_array()) {
-            return std::nullopt;
-        }
-        const Json* found = nullptr;
-        for (const Json& item : release["assets"]) {
-            if (item.value("name", std::string()) == asset) {
-                found = &item;
-                break;
-            }
-        }
+        const auto found = assetNamed(release, asset);
         if (!found) {
             return std::nullopt;
         }
-        const std::string digest = found->value("digest", std::string());
-        const std::string prefix = "sha256:";
-        if (digest.compare(0, prefix.size(), prefix) != 0) {
+        if (found->sha256.empty()) {
             throw std::runtime_error("GitHub gave no checksum for the update.");
         }
-        result.download = found->value("browser_download_url", std::string());
-        result.sha256 = digest.substr(prefix.size());
-        if (result.download.empty()) {
+        if (found->download.empty()) {
             throw std::runtime_error("GitHub gave no download for the update.");
         }
+        result.download = found->download;
+        result.sha256 = found->sha256;
         return result;
     }
     return std::nullopt;
@@ -87,14 +72,7 @@ std::optional<LauncherRelease> releaseFromJson(const std::string& releasesJson) 
 std::optional<LauncherRelease> latestLauncherRelease() {
     const char* override = std::getenv("GWLAUNCHER_RELEASES_URL");
     const std::string url = override && *override ? override : kReleasesUrl;
-    const auto dest = std::filesystem::temp_directory_path() / "gwl-launcher-releases.json";
-    if (runProgram({"curl", "-sfL", "-H", "User-Agent: GWLauncher", "-H", "Accept: application/vnd.github+json", "-o", pathToUtf8(dest), url}) != 0) {
-        throw std::runtime_error("GitHub couldn't be reached.");
-    }
-    const std::string text = textOf(readFileBytes(dest).value_or(Bytes()));
-    std::error_code error;
-    std::filesystem::remove(dest, error);
-    return releaseFromJson(text);
+    return releaseFromJson(fetchReleases(url, "gwl-launcher-releases.json", "GitHub couldn't be reached."));
 }
 
 std::uint32_t currentBuild() {
@@ -108,19 +86,14 @@ void downloadLauncherRelease(const LauncherRelease& release, const std::filesyst
     }
     report("Downloading the update...", 0.0);
     // The download is one curl call, so it can't be cancelled part way through, as the Rust launcher's chunked download can.
-    if (runProgram({"curl", "-sfL", "-o", pathToUtf8(dest), release.download}) != 0) {
-        std::error_code error;
-        std::filesystem::remove(dest, error);
-        throw std::runtime_error("The update couldn't be downloaded.");
-    }
+    downloadFile(release.download, dest, "The update couldn't be downloaded.");
     if (cancel.load()) {
         std::error_code error;
         std::filesystem::remove(dest, error);
         throw std::runtime_error(kCancelledMessage);
     }
     report("Checking the update...", 0.9);
-    const std::string digest = sha256Hex(readFileBytes(dest).value_or(Bytes()));
-    if (lowerCase(digest) != lowerCase(release.sha256)) {
+    if (!fileMatchesDigest(dest, release.sha256)) {
         std::error_code error;
         std::filesystem::remove(dest, error);
         throw std::runtime_error("The download didn't match GitHub's checksum.");

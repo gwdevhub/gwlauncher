@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include "Messages.h"
 #include "Progress.h"
 
 namespace gwl {
@@ -26,9 +27,9 @@ struct LauncherRelease {
 // The revision a tag names, so r600.0 is 600. Nothing for a tag without one.
 std::optional<std::uint32_t> revisionOfTag(const std::string& tag);
 
-// The newest published release that has this platform's asset, from GitHub's releases JSON. Nothing when there isn't one.
-// Throws std::runtime_error when the JSON isn't a release list, or the asset has no checksum to check the download against.
-std::optional<LauncherRelease> releaseFromJson(const std::string& releasesJson);
+// The newest published release that has this platform's asset, from GitHub's releases. Nothing when there isn't one.
+// Throws std::runtime_error when the asset has no checksum to check the download against.
+std::optional<LauncherRelease> releaseFromJson(const Json& releases);
 
 // The newest release, from GitHub. GWLAUNCHER_RELEASES_URL points it at another copy of the releases JSON, for testing the flow.
 // Throws std::runtime_error when GitHub can't be reached.
