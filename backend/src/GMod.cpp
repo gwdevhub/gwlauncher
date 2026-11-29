@@ -1,7 +1,6 @@
 #include "GMod.h"
 
 #include <array>
-#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
@@ -12,7 +11,6 @@
 #include <vector>
 
 #include "utils/Files.h"
-#include "utils/TimedCache.h"
 
 namespace gwl {
 
@@ -22,8 +20,6 @@ namespace fs = std::filesystem;
 
 const char* const kReleases = "https://api.github.com/repos/gwdevhub/gMod/releases";
 const char* const kAsset = "gMod.dll";
-
-TimedCache<GModRelease> latestCache{std::chrono::minutes(5)};
 
 }  // namespace
 
@@ -42,7 +38,7 @@ bool isUsableDll(const std::string& path) {
 }
 
 GModRelease latestGMod() {
-    const Json releases = fetchReleases(kReleases, "gwl-gmod-releases.json", "Couldn't reach GitHub for gMod.dll.");
+    const Json releases = fetchReleases(kReleases, "Couldn't reach GitHub for gMod.dll.");
     for (const Json& release : releases) {
         if (!isPublished(release)) {
             continue;
@@ -55,14 +51,6 @@ GModRelease latestGMod() {
     throw std::runtime_error("The gwdevhub/gMod releases on GitHub don't include gMod.dll.");
 }
 
-GModRelease cachedLatestGMod() {
-    return latestCache.get(latestGMod);
-}
-
-bool gModIsOutdated(const std::string& path, const GModRelease& latest) {
-    return !latest.sha256.empty() && !fileMatchesDigest(pathFromUtf8(path), latest.sha256);
-}
-
 std::string downloadGMod(const std::string& folder, const ProgressReport& report, const std::atomic<bool>& cancel) {
     report("Finding the latest gMod release...", std::nullopt);
     const GModRelease latest = latestGMod();
@@ -72,17 +60,7 @@ std::string downloadGMod(const std::string& folder, const ProgressReport& report
 
     const fs::path target = pathFromUtf8(folder) / kAsset;
     const fs::path temp = pathFromUtf8(folder) / (std::string(kAsset) + ".download");
-    report("Downloading gMod.dll...", std::nullopt);
-    downloadFile(latest.download, temp, "Couldn't download gMod.dll.");
-    if (cancel.load()) {
-        fs::remove(temp);
-        throw std::runtime_error(kCancelledMessage);
-    }
-    report("Checking gMod.dll...", std::nullopt);
-    if (!latest.sha256.empty() && !fileMatchesDigest(temp, latest.sha256)) {
-        fs::remove(temp);
-        throw std::runtime_error("The downloaded gMod.dll didn't match its published SHA-256 digest, so it was discarded.");
-    }
+    downloadAsset(latest, temp, cancel, report, kAsset);
     if (!isUsableDll(pathToUtf8(temp))) {
         fs::remove(temp);
         throw std::runtime_error("The downloaded gMod.dll isn't a 32-bit Windows DLL, so it was discarded.");

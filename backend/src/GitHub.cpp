@@ -2,7 +2,7 @@
 
 #include <stdexcept>
 
-#include "Process.h"
+#include "Curl.h"
 #include "utils/Crypto.h"
 #include "utils/Files.h"
 #include "utils/Strings.h"
@@ -11,14 +11,25 @@ namespace gwl {
 
 namespace fs = std::filesystem;
 
-Json fetchReleases(const std::string& url, const std::string& tempName, const std::string& unreachable) {
-    const fs::path dest = fs::temp_directory_path() / tempName;
-    if (runProgram({"curl", "-sfL", "-H", "User-Agent: GWLauncher", "-H", "Accept: application/vnd.github+json", "-o", pathToUtf8(dest), url}) != 0) {
+namespace {
+
+bool isReleaseList(const std::string& body) {
+    const Json list = Json::parse(body, nullptr, false);
+    return !list.is_discarded() && list.is_array();
+}
+
+}  // namespace
+
+Json fetchReleases(const std::string& url, const std::string& unreachable) {
+    CurlRequest request;
+    request.url = url;
+    request.options = {"-H", "User-Agent: GWLauncher", "-H", "Accept: application/vnd.github+json"};
+    request.valid = isReleaseList;
+    const auto body = curlFetch(request);
+    if (!body) {
         throw std::runtime_error(unreachable);
     }
-    const Json releases = Json::parse(textOf(readFileBytes(dest).value_or(Bytes())), nullptr, false);
-    std::error_code error;
-    fs::remove(dest, error);
+    const Json releases = Json::parse(*body, nullptr, false);
     if (releases.is_discarded() || !releases.is_array()) {
         throw std::runtime_error("GitHub sent a reply that wasn't a release list.");
     }
@@ -50,15 +61,40 @@ std::optional<ReleaseAsset> assetNamed(const Json& release, const std::string& n
 }
 
 void downloadFile(const std::string& url, const fs::path& dest, const std::string& failure) {
-    if (runProgram({"curl", "-sfL", "-o", pathToUtf8(dest), url}) != 0) {
-        std::error_code error;
-        fs::remove(dest, error);
+    CurlRequest request;
+    request.url = url;
+    request.output = dest;
+    if (!curlFetch(request)) {
         throw std::runtime_error(failure);
     }
 }
 
 bool fileMatchesDigest(const fs::path& file, const std::string& digest) {
     return sha256Hex(readFileBytes(file).value_or(Bytes())) == lowerCase(digest);
+}
+
+void downloadAsset(const ReleaseAsset& asset, const fs::path& dest, const std::atomic<bool>& cancel, const ProgressReport& report,
+                   const std::string& name) {
+    if (asset.sha256.empty()) {
+        throw std::runtime_error("GitHub gave no checksum for " + name + ".");
+    }
+    if (cancel.load()) {
+        throw std::runtime_error(kCancelledMessage);
+    }
+    report("Downloading " + name + "...", 0.0);
+    // The download is one curl call, so it can't be cancelled part way through, as the Rust launcher's chunked download can.
+    downloadFile(asset.download, dest, "Couldn't download " + name + ".");
+    if (cancel.load()) {
+        std::error_code error;
+        fs::remove(dest, error);
+        throw std::runtime_error(kCancelledMessage);
+    }
+    report("Checking " + name + "...", 0.9);
+    if (!fileMatchesDigest(dest, asset.sha256)) {
+        std::error_code error;
+        fs::remove(dest, error);
+        throw std::runtime_error("The download of " + name + " didn't match GitHub's checksum.");
+    }
 }
 
 }  // namespace gwl

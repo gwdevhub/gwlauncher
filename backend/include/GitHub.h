@@ -2,11 +2,13 @@
 
 #pragma once
 
+#include <atomic>
 #include <filesystem>
 #include <optional>
 #include <string>
 
 #include "Messages.h"
+#include "Progress.h"
 
 namespace gwl {
 
@@ -16,9 +18,9 @@ struct ReleaseAsset {
     std::string sha256;
 };
 
-// The releases of a repository, from its releases URL. Throws std::runtime_error with unreachable when GitHub can't be reached, or
-// with a message of its own when the reply isn't a list of releases.
-Json fetchReleases(const std::string& url, const std::string& tempName, const std::string& unreachable);
+// The releases at a URL. The curl response is kept for ten minutes, in a file in the temp folder, so the same request isn't sent again.
+// Throws std::runtime_error with unreachable when GitHub can't be reached, or with a message of its own when the reply isn't a list of releases.
+Json fetchReleases(const std::string& url, const std::string& unreachable);
 
 // Whether a release is published, rather than a draft or a prerelease.
 bool isPublished(const Json& release);
@@ -31,5 +33,9 @@ void downloadFile(const std::string& url, const std::filesystem::path& dest, con
 
 // Whether the file's SHA-256 is the digest.
 bool fileMatchesDigest(const std::filesystem::path& file, const std::string& digest);
+
+// Downloads the asset to dest and checks its digest, so a bad download never replaces anything. name is what's downloaded, for the messages.
+void downloadAsset(const ReleaseAsset& asset, const std::filesystem::path& dest, const std::atomic<bool>& cancel, const ProgressReport& report,
+                   const std::string& name);
 
 }  // namespace gwl

@@ -9,10 +9,6 @@
 
 namespace gwl {
 
-const char* launcherAssetName() {
-    return "GW_Launcher.exe";
-}
-
 std::filesystem::path launcherInstallPath() {
     return executablePath();
 }

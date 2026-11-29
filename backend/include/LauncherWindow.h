@@ -1,5 +1,5 @@
-// The base of the launcher's windows. The launcher keeps its windows for reuse, so closing one hides it, and it opens again straight
-// away. A window that should stay open when it's closed answers through mayClose.
+// The base of the launcher's windows. Closing one hides it, and the window is reused when it opens again. Only the account list keeps
+// its page after it's hidden; the others free it at once, so reopening them shows their current state. A window answers through mayClose.
 
 #pragma once
 
@@ -11,7 +11,8 @@ namespace launcher {
 
 class LauncherWindow : public WebViewWindow {
 public:
-    explicit LauncherWindow(WindowOptions options) : WebViewWindow(withProfileFolder(std::move(options))) {}
+    explicit LauncherWindow(WindowOptions options, bool keepWhenHidden = false)
+        : WebViewWindow(withProfileFolder(std::move(options), keepWhenHidden)) {}
 
 protected:
     // Whether the window may be closed. A window that may be closed is hidden, and one that may not stays as it is.
@@ -32,8 +33,11 @@ protected:
 #endif
 
 private:
-    static WindowOptions withProfileFolder(WindowOptions options) {
+    static WindowOptions withProfileFolder(WindowOptions options, bool keepWhenHidden) {
         options.webViewDataFolder = gwl::webViewDataFolder();
+        if (!keepWhenHidden) {
+            options.cooldown = std::chrono::seconds(0);
+        }
         return options;
     }
 

@@ -151,6 +151,7 @@ as written falls back to the mount for that drive.
 - A newer release shows an update icon at the bottom right of the account list, with the title "Version r<revision> available". Clicking the icon opens the update prompt.
 - With Prompt me when an update is available on, the update prompt also opens at startup when a release is found. Out-of-date Gw.exe files are offered the same way.
 - With the setting off, no prompt opens at startup, but the icon still shows.
+- The Edit Account window checks its mods against their latest releases when it opens. gMod.dll and GWToolboxdll.dll get an Update button when a newer release is out, which opens the same prompt as the launcher's own update. Launching never checks mods for updates, and an out-of-date mod never stops a launch.
 - Windows replaces the exe and restarts. Linux replaces the launcher, the helper and the loader from the release zip, then restarts.
 
 ## Master password

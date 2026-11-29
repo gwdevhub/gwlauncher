@@ -55,4 +55,8 @@ std::optional<std::filesystem::path> findGmod(const std::filesystem::path& launc
 // The "pluginFiles" answer for the account draft: the mods of its plugin folders, with their targets, read-only.
 Json pluginFilesJson(const Json& draft, const std::filesystem::path& launcherDir);
 
+// The gMod.dll row the editor shows for the draft. It's there when an active texmod has no gMod.dll among the draft's mods or plugin
+// files. Its problem says what's wrong with the file a launch would use. Nothing when no texmod needs gMod.dll.
+std::optional<Json> gmodRowFor(const Json& draft, const std::filesystem::path& launcherDir);
+
 }  // namespace gwl

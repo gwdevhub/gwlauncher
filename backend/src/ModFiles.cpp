@@ -4,6 +4,7 @@
 #include <cctype>
 #include <system_error>
 
+#include "GMod.h"
 #include "Launch.h"
 #include "Shell.h"
 #include "Shortcuts.h"
@@ -152,12 +153,17 @@ ModSelection accountSelection(const Account& account, const fs::path& launcherDi
             }
         }
     }
-    for (const Mod& active : account.mods) {
-        if (!active.active) {
+    // An unticked gMod.dll still loads when a texmod is active, as the editor shows it ticked then.
+    std::optional<PluginFile> unticked_gmod;
+    for (const Mod& mod : account.mods) {
+        const auto local = gameFilePath(mod.fileName);
+        if (!local) {
             continue;
         }
-        const auto local = gameFilePath(active.fileName);
-        if (!local) {
+        if (!mod.active) {
+            if (isGmod(*local) && !unticked_gmod) {
+                unticked_gmod = scanPluginFile(*local);
+            }
             continue;
         }
         if (auto file = scanPluginFile(*local)) {
@@ -166,6 +172,10 @@ ModSelection accountSelection(const Account& account, const fs::path& launcherDi
     }
 
     ModSelection selection = selectionOf(files);
+    if (unticked_gmod && !selection.texmods.empty()) {
+        files.push_back(*unticked_gmod);
+        selection = selectionOf(files);
+    }
     if (gmod && selection.needsGmod()) {
         return selection.withGmod(*gmod);
     }
@@ -207,6 +217,46 @@ Json pluginFilesJson(const Json& draft, const fs::path& launcherDir) {
         }
     }
     return files;
+}
+
+std::optional<Json> gmodRowFor(const Json& draft, const fs::path& launcherDir) {
+    Json rows = Json::array();
+    if (draft.contains("mods") && draft["mods"].is_array()) {
+        for (const Json& mod : draft["mods"]) {
+            rows.push_back(mod);
+        }
+    }
+    if (draft.value("usePluginFolderMods", false)) {
+        for (const Json& file : pluginFilesJson(draft, launcherDir)) {
+            rows.push_back(file);
+        }
+    }
+    bool texmodActive = false;
+    bool gmodListed = false;
+    for (const Json& row : rows) {
+        texmodActive = texmodActive || (row.value("type", 1) == 0 && row.value("active", false));
+        gmodListed = gmodListed || isGmod(pathFromUtf8(row.value("fileName", std::string())));
+    }
+    if (!texmodActive || gmodListed) {
+        return std::nullopt;
+    }
+
+    const fs::path gmod = findGmod(launcherDir, launcherDir).value_or(launcherDir / "gMod.dll");
+    Json row = refreshedMod(Json{
+        {"fileName", pathToUtf8(gmod)},
+        {"type", 1},
+        {"active", true},
+        {"linuxPath", ""},
+        {"target", nullptr},
+        {"readOnly", false},
+        {"problem", ""},
+        {"canLocate", false},
+        {"canResolve", false},
+    });
+    if (row["problem"].get<std::string>().empty() && !isUsableDll(pathToUtf8(gmod))) {
+        row["problem"] = "Not a 32-bit Windows DLL.";
+    }
+    return row;
 }
 
 }  // namespace gwl

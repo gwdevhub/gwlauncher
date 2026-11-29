@@ -68,7 +68,6 @@ const std::vector<Entry>& checks() {
         {false, [](const Account& a, const MachineFacts& f) { return one(checkProtonMissing(a, f)); }},
         {false, [](const Account& a, const MachineFacts& f) { return one(checkWineMissing(a, f)); }},
         {false, [](const Account& a, const MachineFacts&) { return one(checkGModMissing(a)); }},
-        {true, [](const Account& a, const MachineFacts&) { return one(checkGModOutdated(a)); }},
         {true, [](const Account& a, const MachineFacts&) { return checkModsMissing(a); }},
         {true, [](const Account& a, const MachineFacts&) { return checkModsInvalid(a); }},
         {true, [](const Account& a, const MachineFacts&) { return checkTexmodsInvalid(a); }},

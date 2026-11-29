@@ -6,9 +6,9 @@
 #include <system_error>
 #include <thread>
 
+#include "Curl.h"
 #include "DataUrl.h"
 #include "Launch.h"
-#include "Process.h"
 #include "WebViewWindow.h"
 #include "utils/Files.h"
 #include "utils/Images.h"
@@ -62,7 +62,11 @@ void fetchSteamIcon(const std::function<void()>& done) {
         std::error_code error;
         fs::create_directories(target.parent_path(), error);
         // -m bounds the wait, so an offline start doesn't hold the launcher up.
-        const bool downloaded = runProgram({"curl", "-sfL", "-m", "15", "-o", pathToUtf8(temp), kFavicon}) == 0;
+        CurlRequest request;
+        request.url = kFavicon;
+        request.options = {"-m", "15"};
+        request.output = temp;
+        const bool downloaded = curlFetch(request).has_value();
         const auto bytes = downloaded ? readFileBytes(temp) : std::nullopt;
         // The file must decode as an icon, so an error page is never kept as the icon.
         if (!bytes || !iconUrl(*bytes) || !writeFileBytes(target, *bytes)) {

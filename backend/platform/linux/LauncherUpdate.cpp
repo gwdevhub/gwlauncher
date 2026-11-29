@@ -17,11 +17,6 @@ std::string oldName(const std::filesystem::path& current) {
 
 }  // namespace
 
-// Only an AppImage can update itself: a plain build has no file the release's AppImage could replace.
-const char* launcherAssetName() {
-    return std::getenv("APPIMAGE") ? "GW_Launcher.AppImage" : nullptr;
-}
-
 std::filesystem::path launcherInstallPath() {
     const char* appImage = std::getenv("APPIMAGE");
     return appImage && *appImage ? std::filesystem::path(appImage) : executablePath();

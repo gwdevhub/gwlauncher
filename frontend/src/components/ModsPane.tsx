@@ -5,12 +5,16 @@ import { call } from '../bridge';
 import { Button } from './Button';
 import { Check } from './Check';
 import { DLL, fileName, isDll } from '../utils/format';
-import type { AccountDraft, ModDraft } from '../types';
+import type { AccountDraft, ModDraft, ModUpdate } from '../types';
 
 export function ModsPane({ draft, update }: { draft: AccountDraft; update: (patch: Partial<AccountDraft>) => void }) {
     const [plugins, setPlugins] = useState<ModDraft[]>([]);
     const [picked, setPicked] = useState<Set<string>>(new Set());
     const [message, setMessage] = useState('');
+    // The newest release of each listed file that has one, by its path.
+    const [updates, setUpdates] = useState<Record<string, ModUpdate>>({});
+    // The gMod.dll row shown for texmods. It's displayed, not saved with the account.
+    const [gmodRow, setGmodRow] = useState<ModDraft | null>(null);
 
     // Plugin-folder files depend on the game's folder and on whether the account uses them.
     useEffect(() => {
@@ -34,6 +38,43 @@ export function ModsPane({ draft, update }: { draft: AccountDraft; update: (patc
     };
 
     const rows = [...draft.mods, ...plugins];
+    // The gMod.dll row the backend works out for the draft, shown while a texmod needs it.
+    const autoRows = gmodRow ? [gmodRow] : [];
+    // While a texmod is active gMod.dll is needed, so its row stays ticked. The launch loads it the same way.
+    const texmodActive = rows.some(mod => mod.type !== DLL && mod.active);
+    const lockedOn = (mod: ModDraft) => texmodActive && fileName(mod.fileName).toLowerCase() === 'gmod.dll';
+    const listed = [...rows.map(mod => ({ mod, auto: false })), ...autoRows.map(mod => ({ mod, auto: true }))];
+    const rowNames = listed.map(({ mod }) => mod.fileName);
+
+    // The gMod.dll row is asked for again too, since its file may have appeared since the row was made.
+    const checkUpdates = (names: string[]) => {
+        call<ModUpdate[]>('modUpdates', names)
+            .then(found => setUpdates(Object.fromEntries(found.map(item => [item.path, item]))))
+            .catch(() => setUpdates({}));
+        call<ModDraft | null>('gmodRow', draft).then(setGmodRow);
+    };
+
+    // Checked when the listed files change, and compared by name so a re-rendered row doesn't ask again.
+    useEffect(() => {
+        checkUpdates(rowNames);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [rowNames.join('\n')]);
+
+    // The backend works out the gMod.dll row from the draft, so it's asked again when the draft's mods, plugin switch or game folder change.
+    const gmodKey = JSON.stringify([draft.mods, draft.usePluginFolderMods, draft.gwPath]);
+    useEffect(() => {
+        let live = true;
+        call<ModDraft | null>('gmodRow', draft).then(row => {
+            if (live) {
+                setGmodRow(row);
+            }
+        });
+        return () => {
+            live = false;
+        };
+        // The draft is only sent when its key changes.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [gmodKey]);
 
     return (
         <div className="pane mods flex min-w-0 flex-1 flex-col gap-2.5 overflow-auto" id="mods-pane">
@@ -44,30 +85,38 @@ export function ModsPane({ draft, update }: { draft: AccountDraft; update: (patc
                 onChange={e => update({ usePluginFolderMods: e.target.checked })}
             />
             <ul className="mods m-0 min-h-0 flex-1 list-none overflow-auto rounded border border-border p-0">
-                {rows.map((mod, i) => (
+                {listed.map(({ mod, auto }, i) => (
                     <li
                         key={`${mod.fileName}-${i}`}
                         title={mod.fileName}
-                        className={`mod-row grid grid-cols-[auto_1fr_auto] gap-2 border-b border-row-line px-2 py-1.5 ${picked.has(mod.fileName) ? 'selected' : ''}`}
+                        className={`mod-row grid grid-cols-[auto_1fr_auto] gap-2 border-b border-row-line px-2 py-1.5 ${!auto && picked.has(mod.fileName) ? 'selected' : ''}`}
                         onClick={() => {
-                            if (!mod.readOnly) {
+                            if (!mod.readOnly && !auto) {
                                 togglePick(mod);
                             }
                         }}
                     >
                         <input
                             type="checkbox"
-                            checked={mod.active}
-                            disabled={mod.readOnly}
+                            checked={auto || lockedOn(mod) || mod.active}
+                            disabled={mod.readOnly || auto || lockedOn(mod)}
                             onClick={e => e.stopPropagation()}
                             onChange={e => replaceMod(mod, { ...mod, active: e.target.checked })}
                         />
                         <div>
                             <div className={mod.problem ? 'problem opacity-55' : undefined}>
                                 <div>{`${fileName(mod.fileName)}  [${mod.type === DLL ? 'DLL' : 'Texmod'}]`}</div>
+                                {auto && <div className="note">Added because a texmod is active</div>}
+                                {!auto && lockedOn(mod) && <div className="note">Needed while a texmod is active</div>}
                                 {mod.readOnly && <div className="note">From plugins folder (read-only)</div>}
                                 {mod.readOnly && /\.lnk$/i.test(mod.fileName) && (
                                     <div className="note">{`Shortcut to: ${mod.target ?? 'unknown'}`}</div>
+                                )}
+                                {updates[mod.fileName]?.needs_update && !updates[mod.fileName].installed && (
+                                    <div className="note">{`Not installed. Latest: ${updates[mod.fileName].tag}`}</div>
+                                )}
+                                {updates[mod.fileName]?.needs_update && updates[mod.fileName].installed && (
+                                    <div className="note">{`Update available: ${updates[mod.fileName].tag}`}</div>
                                 )}
                             </div>
                             {mod.problem && <div className="note error">{mod.problem}</div>}
@@ -86,6 +135,22 @@ export function ModsPane({ draft, update }: { draft: AccountDraft; update: (patc
                                 >
                                     Resolve…
                                 </Button>
+                            )}
+                            {updates[mod.fileName]?.needs_update && (
+                                <Button
+                                    className="small"
+                                    onClick={async e => {
+                                        e.stopPropagation();
+                                        if (await call<boolean>('updateMod', mod.fileName)) {
+                                            checkUpdates(rowNames);
+                                        }
+                                    }}
+                                >
+                                    {updates[mod.fileName].installed ? 'Update' : 'Install'}
+                                </Button>
+                            )}
+                            {updates[mod.fileName] && !updates[mod.fileName].needs_update && (
+                                <div className="note">Up to date</div>
                             )}
                         </div>
                     </li>

@@ -79,6 +79,20 @@ export interface ModDraft {
     canResolve: boolean;
 }
 
+// The newest release of a mod file, and whether the file on disk is out of date against it.
+export interface ModUpdate {
+    path: string;
+    file_name: string;
+    repo: string;
+    tag: string;
+    release_notes: string;
+    release_url: string;
+    download_url: string;
+    sha256: string;
+    installed: boolean;
+    needs_update: boolean;
+}
+
 export interface AccountDraft {
     title: string;
     email: string;

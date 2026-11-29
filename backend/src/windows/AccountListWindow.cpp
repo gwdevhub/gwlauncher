@@ -15,7 +15,7 @@ namespace {
 }  // namespace
 
 AccountListWindow::AccountListWindow(AppState& app)
-    : LauncherWindow(WindowOptions{.title = "GW Launcher", .width = static_cast<int>(app.settings.listWidth), .height = static_cast<int>(app.settings.listHeight), .titleBar = app.listHasTitleBar(), .skipTaskbar = app.tray != nullptr, .visible = app.tray == nullptr}), app_(app) {
+    : LauncherWindow(WindowOptions{.title = "GW Launcher", .width = static_cast<int>(app.settings.listWidth), .height = static_cast<int>(app.settings.listHeight), .titleBar = app.listHasTitleBar(), .skipTaskbar = app.tray != nullptr, .visible = app.tray == nullptr}, true), app_(app) {
     installCommonHandlers(handler(), app_);
     installHandlers();
 }
