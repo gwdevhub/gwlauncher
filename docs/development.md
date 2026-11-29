@@ -1,6 +1,6 @@
 # GW Launcher Development
 
-The launcher is a C++ program in `backend/`, with a web page in `frontend/` that it shows in a native window. Windows and Linux builds come from the same sources. Built executables go to `bin/`, which is not committed.
+The launcher is a C++ program in `backend/`, with a web page in `frontend/` that it shows in a native window. Windows and Linux builds come from the same sources. Built executables go to `bin/<Configuration>/`, which is not committed.
 
 ## Layout
 
@@ -10,52 +10,60 @@ The launcher is a C++ program in `backend/`, with a web page in `frontend/` that
 | `backend/platform/windows`, `backend/platform/linux` | The platform layer: windows, desktop, launching the game, networking, tray, shortcuts. |
 | `backend/include` | Headers for the shared code and the platform layer. |
 | `backend/third_party` | Vendored code, each library with its own `LICENSE.txt`. The GTK and WebKitGTK headers are stubs, so the Linux build needs none of their development packages. |
-| `backend/cmake` | Build helpers: the page embedding, gzip, and the MinGW toolchain. |
+| `backend/cmake` | Build helpers: the llvm-mingw toolchain file, and the page embedding. |
+| `CMakePresets.json`, `CMakeLists.txt` | The presets (`windows-*` and `linux-*`, each in Debug, RelWithDebInfo and Release), and the root entry point the IDEs open. The project itself is in `backend/`. |
+| `bootstrap/` | IDE settings (CLion, VS Code) that the bootstrap copies into the checkout. |
+| `scripts` | The bootstrap, toolchain and build scripts (Python, shared by Linux and Windows). |
 | `frontend` | The web page. `frontend/dist` is built from the sources and compiled in, so it's git-ignored. |
 | `assets` | Icons and the stylesheet template, compiled in as well. |
-| `bin` | Build output: `bin/linux/{debug,release}` and `bin/windows`. Ignored by git. |
+| `bin/<Configuration>` | Build output. Ignored by git. |
+| `build/<host>/<preset>` | CMake build folders, one per host and preset. Ignored by git. |
+| `.toolchain` | The pinned llvm-mingw, and the header links on Linux. Ignored by git. |
 
-## Build presets
+## Setting up
 
-`backend/CMakePresets.json` defines the builds. Run the presets from `backend/`.
+Run the bootstrap once per checkout. It installs what the platform needs, provisions the toolchain, configures the presets and sets the IDE settings up. It opens and builds nothing:
 
-| Preset | Output | Build folder |
-|---|---|---|
-| `linux-release` | `bin/linux/release/GW_Launcher` | `backend/build` |
-| `windows-release` | `bin/windows/GW_Launcher.exe` | `backend/build-win` |
+- Linux: `bash bootstrap.sh`
+- Windows: `bootstrap.bat`
 
-```
-cd backend
-cmake --preset linux-release
-cmake --build --preset linux-release
-```
+Re-running it is quick, and each step is skipped when it's already done.
 
-The presets use Ninja. Build folders are ignored by git.
+## Building
 
-### The web page
-
-Build the page before the launcher. CMake stops with an error when `frontend/dist/index.html` is missing:
+Build with `scripts/build.py`. It builds the page, then the launcher for the chosen configuration:
 
 ```
-cd frontend
-npm ci
-npm run build
+python3 scripts/build.py                          # relwithdebinfo: Windows and Linux (on Linux)
+python3 scripts/build.py --preset release
+python3 scripts/build.py --platform windows --preset debug
+python3 scripts/build.py --clean                  # cleans the build folders
+python3 scripts/build.py --rebuild --target gwlauncher
 ```
 
-The native build embeds `frontend/dist/index.html`, gzip-compressed. It's git-ignored, so it's built rather than committed.
+On Windows, use `python scripts\build.py`. The Linux launcher needs a Linux host, so on Windows `--platform windows` is the only option.
+
+| Preset | Configuration | Windows output | Linux output |
+|---|---|---|---|
+| `debug` | Debug | `bin/Debug/GW_Launcher.exe`, `GW_Launcher.pdb` | `bin/Debug/GW_Launcher`, `GW_Launcher.debug`, `GW_Launcher.AppImage` |
+| `relwithdebinfo` | RelWithDebInfo | `bin/RelWithDebInfo/...` | `bin/RelWithDebInfo/...` |
+| `release` | Release | `bin/Release/...` | `bin/Release/...` |
+
+The launcher's build number comes from the git history (the commit count), and each build is logged to `logs/`. Builds in the same folder take turns, so IDEs can build in parallel.
+
+### Windows
+
+The Windows launcher is cross-compiled with llvm-mingw (clang, lld and libc++) from either host, using `backend/cmake/toolchains/llvm-mingw.cmake`. It's a single statically linked exe. Clang writes CodeView, so each build also produces `GW_Launcher.pdb`, which Visual Studio and WinDbg read. The exe itself has no symbols.
+
+The WebView2 headers are in `backend/third_party/webview2`, and `WebView2Loader.dll` is loaded at runtime.
 
 ### Linux
 
-The Linux build needs:
-- CMake 3.20 or newer, and Ninja
-- A C++20 compiler: GCC or Clang
-- MinGW-w64 (`x86_64-w64-mingw32-g++`). The Linux launcher carries `GW_Launcher.cli.exe`, which is a Windows program built with MinGW during the build.
-- Optional: `ccache`, which CMake uses when it's found
+The Linux launcher is built with the host's compiler (GCC or Clang, C++20), using CMake and Ninja. It's packed into `GW_Launcher.AppImage` by `backend/packaging/appimage/build-appimage.sh`, which needs `appimagetool` on `PATH` or `APPIMAGETOOL` set to it; otherwise it downloads a pinned copy into `.toolchain/`.
 
-Packages by distribution:
-- Debian and Ubuntu: `cmake ninja-build g++ mingw-w64`
-- Fedora: `cmake ninja-build gcc-c++ mingw64-gcc-c++`
-- Arch: `cmake ninja gcc mingw-w64-gcc`
+The Linux launcher embeds `GW_Launcher.cli.exe`, which is a Windows program built with llvm-mingw during the build.
+
+The launcher's own symbols are split into `GW_Launcher.debug`, which the stripped binary links to, so gdb finds them beside it.
 
 The launcher needs GTK 3 and WebKitGTK 4.1 at runtime. It opens them with `dlopen`, so there are no development packages to install, and a missing library shows a message instead of stopping the launch. Install the runtime packages to run it:
 - Debian and Ubuntu: `libgtk-3-0 libwebkit2gtk-4.1-0`
@@ -64,26 +72,16 @@ The launcher needs GTK 3 and WebKitGTK 4.1 at runtime. It opens them with `dlope
 
 Wine runs Guild Wars. The launcher offers to install it through the distribution's package manager, through `pkexec`. Steam accounts use Proton's Wine.
 
-### Windows
+### The web page
 
-`windows-release` cross-compiles with MinGW from Linux (`backend/cmake/toolchains/mingw-w64.cmake`). The native Windows build is not supported. The WebView2 headers are in `backend/third_party/webview2`, and `WebView2Loader.dll` is loaded at runtime.
+`scripts/build.py` runs `npm install` and `npm run build` in `frontend/` before each build, so the page is always current. Node.js 22 is needed. CMake stops with an error when `frontend/dist/index.html` is missing, and the native build embeds it, gzip-compressed.
 
-```
-cd backend
-cmake --preset windows-release
-cmake --build --preset windows-release
-```
+## IDEs
 
-### Windows build in Docker
-
-The root `Dockerfile.toolchain` builds the `gwdevhub-builder` image with CMake, Ninja, g++ and the MinGW toolchain, so the builds run the same on Linux and Windows hosts. The image is reused until that file changes. Docker needs to be running; the repository is mounted into the container and the output lands in `bin/windows`.
-
-```
-./build.sh windows               # Linux or Git Bash
-powershell ./build.ps1 -Target windows   # Windows
-```
-
-The container builds into `backend/build-docker`, so it never shares a CMake cache with a host build. `./build.sh windows` builds only `windows-release`. `./build.sh linux` builds the Linux release in the same container; the presets above build it on the host without Docker.
+The bootstrap sets up:
+- CLion: `.idea/` with the CMake profiles for each preset. Close CLion before bootstrapping, since it rewrites `.idea/` on exit.
+- VS Code: `.vscode/` with clangd and CMake Tools, and their extensions.
+- Visual Studio (Windows): `GW_Launcher.slnx`, with a project per target (`gwl_core`, `gwlauncher`) whose build commands run `scripts/build.py`. Run `python scripts\vs_solution.py` again after adding or removing source files.
 
 ## Running
 
@@ -92,7 +90,7 @@ The container builds into `backend/build-docker`, so it never shares a CMake cac
 
 ## Packaging
 
-- `backend/packaging/appimage/build-appimage.sh` packs `bin/linux/release/GW_Launcher` into `bin/linux/appimage/GW_Launcher.AppImage`. It needs `appimagetool` on `PATH`, or `APPIMAGETOOL` set to its path. The AppImage uses the host's GTK 3 and WebKitGTK 4.1.
+- `backend/packaging/appimage/build-appimage.sh <bin folder>` packs the Linux launcher in that folder into `GW_Launcher.AppImage` beside it. `scripts/build.py` runs it after a Linux build. The AppImage uses the host's GTK 3 and WebKitGTK 4.1.
 
 ## Environment overrides
 

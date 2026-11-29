@@ -1,0 +1,24 @@
+{
+    "clangd.path": "${workspaceFolder}/.toolchain/llvm-mingw-linux/bin/clangd",
+    "clangd.checkUpdates": false,
+    "clangd.arguments": [
+        "--compile-commands-dir=${workspaceFolder}/build/Linux/linux-relwithdebinfo",
+        "--background-index=false",
+        "--header-insertion=never"
+    ],
+    "C_Cpp.intelliSenseEngine": "disabled",
+    "cmake.useCMakePresets": "always",
+    "cmake.configureOnOpen": false,
+    "files.watcherExclude": {
+        "**/.toolchain/**": true,
+        "**/build*/**": true,
+        "**/bin*/**": true,
+        "**/logs/**": true
+    },
+    "search.exclude": {
+        "**/.toolchain": true,
+        "**/build*": true,
+        "**/bin*": true,
+        "**/logs": true
+    }
+}

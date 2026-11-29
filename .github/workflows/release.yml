@@ -6,10 +6,10 @@ on:
             - 'backend/**'
             - 'frontend/**'
             - 'assets/**'
-            - 'build.sh'
-            - 'build.ps1'
-            - 'Dockerfile'
-            - 'Dockerfile.toolchain'
+            - 'scripts/**'
+            - 'bootstrap.sh'
+            - 'bootstrap.bat'
+            - 'bootstrap/**'
             - '.github/workflows/release.yml'
             - '.github/scripts/verify-certum.sh'
     workflow_dispatch:
@@ -41,10 +41,20 @@ jobs:
                 with:
                     node-version: 22
 
-            -   name: Build both launchers
-                run: bash build.sh all
+            -   name: Install CMake and Ninja
+                run: |
+                    python3 -m pip install --user --break-system-packages "cmake>=3.29"
+                    echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+                    sudo apt-get update
+                    sudo apt-get install -y --no-install-recommends ninja-build build-essential
 
-            # build.sh rebuilds the page, so the committed build must match its sources.
+            -   name: Bootstrap the toolchain
+                run: bash bootstrap.sh
+
+            -   name: Build the launchers
+                run: python3 scripts/build.py --preset release
+
+            # build.py rebuilds the page, so the committed build must match its sources.
             -   name: Check the web page build is current
                 run: git diff --exit-code -- frontend/dist
 
@@ -52,13 +62,13 @@ jobs:
             -   name: Stage the release files
                 run: |
                     mkdir -p release
-                    cp bin/windows/GW_Launcher.exe release/GW_Launcher.exe
-                    cp bin/windows/GW_Launcher.exe release/GW_Launcher_Framework_Dependent.exe
-                    # The Windows exes are stripped, so their symbols ship as GW_Launcher.exe.debug.gz for crash reports.
-                    gzip -c bin/windows/GW_Launcher.exe.debug > release/GW_Launcher.exe.debug.gz
-                    cp bin/linux/appimage/GW_Launcher.AppImage release/GW_Launcher.AppImage
+                    cp bin/Release/GW_Launcher.exe release/GW_Launcher.exe
+                    cp bin/Release/GW_Launcher.exe release/GW_Launcher_Framework_Dependent.exe
+                    # The Windows exes are stripped; their symbols ship as GW_Launcher.pdb.gz, which Visual Studio and WinDbg read.
+                    gzip -c bin/Release/GW_Launcher.pdb > release/GW_Launcher.pdb.gz
+                    cp bin/Release/GW_Launcher.AppImage release/GW_Launcher.AppImage
                     # The launcher is stripped, so its symbols ship beside it, compressed, for crash reports.
-                    gzip -c bin/linux/release/GW_Launcher.debug > release/GW_Launcher.debug.gz
+                    gzip -c bin/Release/GW_Launcher.debug > release/GW_Launcher.debug.gz
 
             -   name: Check Certum credentials
                 if: github.ref == 'refs/heads/master'
@@ -118,7 +128,7 @@ jobs:
                         release/GW_Launcher.exe \
                         release/GW_Launcher_Framework_Dependent.exe \
                         release/GW_Launcher.AppImage \
-                        release/GW_Launcher.exe.debug.gz \
+                        release/GW_Launcher.pdb.gz \
                         release/GW_Launcher.debug.gz
 
             # A release made with the workflow token doesn't trigger other workflows, so the site is rebuilt here to pick it up.

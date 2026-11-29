@@ -8,13 +8,14 @@
 
 ## Building
 
-Build with the scripts at the repository root, not the CMake presets or Docker directly:
+Build with `scripts/build.py`, not the CMake presets directly. Run `bash bootstrap.sh` (Linux) or `bootstrap.bat` (Windows)
+once per checkout, to install the toolchain and configure the presets:
 
-- `./build.sh [linux|windows|all]` from Git Bash, or `./build.ps1 -Target linux|windows|all` from PowerShell.
-- Pick the target by what changed:
+- `python3 scripts/build.py [--preset debug|relwithdebinfo|release] [--platform windows|linux|all]` (on Windows, `python scripts\build.py`).
+- Pick the platform by what changed:
   - `windows`: changes under `backend/platform/windows` or other Windows-only code.
   - `linux`: changes under `backend/platform/linux` or other Linux-only code.
-  - `all`: changes to shared code (`backend/src`, `backend/include`, `backend/CMakeLists.txt`, `backend/cmake`, `assets`), or before handing work off.
-- The scripts start Docker if it isn't running, rebuild `frontend/dist`, and write the results to `bin/`. Don't build `frontend` or run `docker` by hand for a build.
-- Don't commit `bin/`, `frontend/dist`, or `backend/build*` output.
+  - both (the default on Linux): changes to shared code (`backend/src`, `backend/include`, `backend/CMakeLists.txt`, `backend/cmake`, `assets`), or before handing work off.
+- Each build rebuilds `frontend/dist` and writes its results to `bin/<Configuration>/`. Don't build `frontend` by hand for a build.
+- Don't commit `bin/`, `frontend/dist`, `build/` or `.toolchain/` output.
 - When a change needs a rebuild to take effect and GW Launcher is running, stop the running instance, rebuild, then launch the rebuilt `bin/` executable again.
