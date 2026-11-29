@@ -46,6 +46,11 @@ jobs:
                     sudo apt-get update
                     sudo apt-get install -y --no-install-recommends ninja-build build-essential
 
+            # The bootstrap configures the Windows build, which embeds the web page, so the page is built first.
+            -   name: Build the web page
+                working-directory: frontend
+                run: npm ci && npm run build
+
             -   name: Bootstrap the toolchain
                 run: bash bootstrap.sh
 
