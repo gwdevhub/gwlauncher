@@ -4,7 +4,7 @@ param([ValidateRange(1, 65535)][int]$Port = 5173)
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $frontend = Join-Path $root 'frontend'
-$launcherFolder = Join-Path $root 'bin\windows'
+$launcherFolder = Join-Path $root 'bin\Debug'
 $launcherExe = Join-Path $launcherFolder 'GW_Launcher.exe'
 $buildStateFile = Join-Path $launcherFolder '.dev-build.json'
 $devUrl = "http://127.0.0.1:$Port"
@@ -69,8 +69,7 @@ if ($running.Count -gt 0) { throw 'Close the running launcher before starting de
 
 $buildState = @{
     shared = Get-InputHash @('backend/src', 'backend/include', 'backend/cmake', 'backend/third_party', 'assets',
-        'backend/CMakeLists.txt', 'backend/CMakePresets.json', 'build.ps1', 'Dockerfile', 'Dockerfile.dockerignore',
-        'Dockerfile.toolchain', 'Dockerfile.toolchain.dockerignore')
+        'backend/CMakeLists.txt', 'CMakePresets.json', 'scripts/build.py', 'scripts/toolchain.py')
     windows = Get-InputHash @('backend/platform/windows')
     launcher = Get-BinaryHash $launcherExe
 }
@@ -83,9 +82,8 @@ foreach ($key in $buildState.Keys) {
     if ($previousBuild.$key -ne $buildState[$key]) { $rebuild = $true }
 }
 if ($rebuild) {
-    $target = if (-not $previousBuild -or $previousBuild.shared -ne $buildState.shared) { 'all' } else { 'windows' }
-    Write-Host "Rebuilding the native launcher ($target)..."
-    & (Join-Path $root 'build.ps1') -Target $target
+    Write-Host 'Rebuilding the native launcher (debug)...'
+    & python (Join-Path $root 'scripts\build.py') --platform windows --preset debug
     if ($LASTEXITCODE -ne 0) { throw 'The native build failed.' }
     $buildState.launcher = Get-BinaryHash $launcherExe
     if (-not $buildState.launcher) { throw 'The build did not produce the launcher.' }

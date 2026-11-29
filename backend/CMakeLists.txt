@@ -6,6 +6,12 @@ if(GWL_CCACHE)
 endif()
 project(gwl_backend CXX)
 
+# Windows 10 is the launcher's floor: BCryptHash, which the SHA-256 uses, is declared only for it, and llvm-mingw's
+# headers default to an older version than the GCC ones did.
+if(WIN32)
+    add_compile_definitions(_WIN32_WINNT=0x0A00 WINVER=0x0A00)
+endif()
+
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -15,18 +21,11 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 # GWL_CLI_ONLY builds the Windows helper that the Linux launcher embeds and runs under Wine.
 option(GWL_CLI_ONLY "Build only the Windows command-line launcher" OFF)
 
-# Built executables go to the repository's bin folder: bin/windows for the Windows build, and bin/linux/release or bin/linux/debug
-# for Linux, by build type, so the two never mix.
+# Built executables go to bin/<BuildType>/, so Debug, RelWithDebInfo and Release never mix.
 if(GWL_CLI_ONLY)
     set(GWL_BIN_DIR "${CMAKE_CURRENT_BINARY_DIR}")
-elseif(WIN32)
-    set(GWL_BIN_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../bin/windows")
 else()
-    if(CMAKE_BUILD_TYPE STREQUAL "Release")
-        set(GWL_BIN_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../bin/linux/release")
-    else()
-        set(GWL_BIN_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../bin/linux/debug")
-    endif()
+    set(GWL_BIN_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../bin/${CMAKE_BUILD_TYPE}")
 endif()
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${GWL_BIN_DIR}")
 
@@ -39,7 +38,7 @@ set(GWL_WEBVIEW2_LOADER "${CMAKE_CURRENT_SOURCE_DIR}/third_party/webview2/bin/x6
 set(WEBVIEW_WINDOW_BUILD_EXAMPLE OFF CACHE BOOL "" FORCE)
 add_subdirectory(third_party/WebViewWindow)
 
-add_library(gwl_core STATIC src/Settings.cpp src/Accounts.cpp src/DataUrl.cpp src/tray/TrayRegion.cpp src/GMod.cpp src/WorkerPool.cpp src/MachineFacts.cpp src/IssueChecker.cpp src/Instance.cpp src/Stylesheets.cpp src/EmbeddedAssets.cpp src/utils/Strings.cpp src/utils/Files.cpp src/utils/Crypto.cpp src/AccountFile.cpp src/ShellLink.cpp src/ModFiles.cpp src/LauncherUpdate.cpp src/GameLaunch.cpp src/CliInstall.cpp src/Steam.cpp src/Modlist.cpp src/GwNet.cpp src/GwHuffman.cpp src/GwPe.cpp src/GwInstall.cpp src/WofDecode.cpp src/Wof.cpp src/utils/Bytes.cpp src/utils/Crc.cpp src/utils/Images.cpp src/utils/Inflate.cpp src/GwIcon.cpp src/Issue.cpp src/issues/GwExeMissingIssue.cpp src/issues/SteamNotInstalledIssue.cpp src/issues/ProtonMissingIssue.cpp src/issues/WineMissingIssue.cpp src/issues/GModMissingIssue.cpp src/issues/ModMissingIssue.cpp src/issues/InvalidModIssue.cpp src/issues/InvalidTexmodIssue.cpp src/issues/WofIssue.cpp src/issues/GwExeOutdatedIssue.cpp src/issues/LaunchFoldersIssue.cpp src/issues/InUseIssue.cpp src/Starting.cpp src/SteamIcon.cpp src/TempFiles.cpp)
+add_library(gwl_core STATIC src/Settings.cpp src/Accounts.cpp src/DataUrl.cpp src/tray/TrayRegion.cpp src/GMod.cpp src/GitHub.cpp src/WorkerPool.cpp src/MachineFacts.cpp src/IssueChecker.cpp src/Instance.cpp src/Stylesheets.cpp src/EmbeddedAssets.cpp src/utils/Strings.cpp src/utils/Files.cpp src/utils/Crypto.cpp src/AccountFile.cpp src/ShellLink.cpp src/ModFiles.cpp src/LauncherUpdate.cpp src/ModVersions.cpp src/Curl.cpp src/GameLaunch.cpp src/CliInstall.cpp src/Steam.cpp src/Modlist.cpp src/GwNet.cpp src/GwHuffman.cpp src/GwPe.cpp src/GwInstall.cpp src/WofDecode.cpp src/Wof.cpp src/utils/Bytes.cpp src/utils/Crc.cpp src/utils/Images.cpp src/utils/Inflate.cpp src/GwIcon.cpp src/Issue.cpp src/issues/GwExeMissingIssue.cpp src/issues/SteamNotInstalledIssue.cpp src/issues/ProtonMissingIssue.cpp src/issues/WineMissingIssue.cpp src/issues/GModIssue.cpp src/issues/ModMissingIssue.cpp src/issues/InvalidModIssue.cpp src/issues/InvalidTexmodIssue.cpp src/issues/WofIssue.cpp src/issues/GwExeOutdatedIssue.cpp src/issues/LaunchFoldersIssue.cpp src/issues/InUseIssue.cpp src/Starting.cpp src/SteamIcon.cpp src/TempFiles.cpp)
 target_sources(gwl_core PRIVATE src/Shortcuts.cpp)
 # The commit count this build is made from, which the launcher checks for updates against. Zero without git history.
 # A container build has no .git, so the build script passes the number in as GWL_BUILD_NUMBER.
@@ -63,9 +62,9 @@ target_include_directories(gwl_core PUBLIC "${GWL_THIRD_PARTY}/nlohmann/include"
 
 if(WIN32)
     # WebView2 comes from the WebViewWindow library. The launcher carries WebView2Loader.dll and writes it beside itself at start.
-    # Windows is built with MinGW only.
-    if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-        message(FATAL_ERROR "The native Windows build uses MinGW. Configure it with the x86_64-w64-mingw32 toolchain.")
+    # Windows is built with llvm-mingw only, which is what writes the .pdb.
+    if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+        message(FATAL_ERROR "The Windows build uses llvm-mingw. Configure it with cmake/toolchains/llvm-mingw.cmake.")
     endif()
     target_sources(gwl_core PRIVATE platform/windows/Desktop.cpp platform/windows/Launch.cpp platform/windows/Network.cpp platform/windows/Crypto.cpp platform/windows/PasswordCache.cpp platform/windows/LauncherUpdate.cpp platform/windows/Wof.cpp platform/windows/Game.cpp platform/windows/Cli.cpp platform/windows/LaunchCli.cpp platform/windows/SystemInfo.cpp platform/windows/Process.cpp platform/windows/Shell.cpp platform/windows/Instance.cpp platform/windows/Tray.cpp platform/windows/StartupWatch.cpp)
     target_link_libraries(gwl_core PUBLIC user32 ole32 shell32 shlwapi uuid comdlg32 ws2_32 bcrypt advapi32 crypt32)
@@ -143,6 +142,17 @@ if(EXISTS "${GWL_FRONTEND}/dist/index.html")
     # The release names the launcher GW_Launcher, which older launchers look for in the release.
     set_target_properties(gwlauncher PROPERTIES OUTPUT_NAME GW_Launcher)
 
+    # The shipped Linux launcher is stripped; its symbols go to GW_Launcher.debug, which it links to.
+    if(UNIX AND NOT APPLE)
+        find_program(GWL_OBJCOPY NAMES objcopy llvm-objcopy REQUIRED)
+        set(GWL_DEBUG_FILE "$<TARGET_FILE_DIR:gwlauncher>/GW_Launcher.debug")
+        add_custom_command(TARGET gwlauncher POST_BUILD
+            COMMAND "${GWL_OBJCOPY}" --only-keep-debug "$<TARGET_FILE:gwlauncher>" "${GWL_DEBUG_FILE}"
+            COMMAND "${GWL_OBJCOPY}" --strip-all "--add-gnu-debuglink=${GWL_DEBUG_FILE}" "$<TARGET_FILE:gwlauncher>"
+            COMMENT "Splitting the debug info of GW_Launcher into GW_Launcher.debug"
+            VERBATIM)
+    endif()
+
     if(WIN32)
         target_link_options(gwlauncher PRIVATE -mwindows -static)
     else()
@@ -151,22 +161,22 @@ if(EXISTS "${GWL_FRONTEND}/dist/index.html")
             COMPILE_DEFINITIONS "GWL_CLI_PATH=\"${GWL_CLI_EXE}\""
             OBJECT_DEPENDS "${GWL_CLI_EXE}")
         target_sources(gwlauncher PRIVATE src/EmbeddedCli.cpp)
-        # The Linux launcher's command-line launcher is built with MinGW, by a nested Windows build with the windows-release flags.
-        find_program(GWL_MINGW_CXX x86_64-w64-mingw32-g++)
-        if(NOT GWL_MINGW_CXX)
-            message(FATAL_ERROR "The Linux launcher carries the Windows command-line launcher, so it's built with MinGW: install x86_64-w64-mingw32-g++.")
+        # The Linux launcher's command-line launcher is built with llvm-mingw, by a nested Windows build with the Release flags.
+        get_filename_component(GWL_LLVM_MINGW "${CMAKE_CURRENT_SOURCE_DIR}/../.toolchain/llvm-mingw-linux" ABSOLUTE)
+        if(NOT EXISTS "${GWL_LLVM_MINGW}/bin/x86_64-w64-mingw32-clang++")
+            message(FATAL_ERROR "The Linux launcher carries the Windows command-line launcher, built with llvm-mingw: run scripts/toolchain.py.")
         endif()
         # The helper stays inside the Linux build folder so Windows packages need only the main executable.
         file(GLOB_RECURSE GWL_CLI_SOURCES CONFIGURE_DEPENDS
              "${CMAKE_CURRENT_SOURCE_DIR}/src/*" "${CMAKE_CURRENT_SOURCE_DIR}/include/*"
              "${CMAKE_CURRENT_SOURCE_DIR}/platform/windows/*" "${CMAKE_CURRENT_SOURCE_DIR}/third_party/*")
         list(APPEND GWL_CLI_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/CMakeLists.txt")
-        set(GWL_CLI_CXX_FLAGS "-O2 -DNDEBUG -ffunction-sections -fdata-sections -flto=auto")
-        set(GWL_CLI_LINK_FLAGS "-Wl,--gc-sections -flto=auto -O2 -s")
+        set(GWL_CLI_CXX_FLAGS "-O2 -DNDEBUG -gcodeview -ffunction-sections -fdata-sections -flto=auto")
+        set(GWL_CLI_LINK_FLAGS "-Wl,--gc-sections -flto=auto -O2")
         add_custom_command(OUTPUT "${GWL_CLI_EXE}"
             COMMAND ${CMAKE_COMMAND} -G "${CMAKE_GENERATOR}" -S "${CMAKE_CURRENT_SOURCE_DIR}" -B "${CMAKE_CURRENT_BINARY_DIR}/windows-cli"
-                    -DGWL_CLI_ONLY=ON -DGWL_BUILD_NUMBER=${GWL_BUILD} -DCMAKE_TOOLCHAIN_FILE=${CMAKE_CURRENT_SOURCE_DIR}/cmake/toolchains/mingw-w64.cmake
-                    -DCMAKE_BUILD_TYPE=Release "-DCMAKE_CXX_FLAGS_RELEASE=${GWL_CLI_CXX_FLAGS}" "-DCMAKE_EXE_LINKER_FLAGS=${GWL_CLI_LINK_FLAGS}"
+                    -DGWL_CLI_ONLY=ON -DGWL_BUILD_NUMBER=${GWL_BUILD} -DCMAKE_TOOLCHAIN_FILE=${CMAKE_CURRENT_SOURCE_DIR}/cmake/toolchains/llvm-mingw.cmake
+                    -DCMAKE_BUILD_TYPE=Release "-DCMAKE_CXX_FLAGS_RELEASE=${GWL_CLI_CXX_FLAGS}" "-DCMAKE_EXE_LINKER_FLAGS_RELEASE=${GWL_CLI_LINK_FLAGS}"
             COMMAND ${CMAKE_COMMAND} --build "${CMAKE_CURRENT_BINARY_DIR}/windows-cli" --target gwlauncher_cli
             DEPENDS ${GWL_CLI_SOURCES}
             COMMENT "Building GW_Launcher.cli.exe for the Linux launcher"
@@ -180,9 +190,9 @@ if(EXISTS "${GWL_FRONTEND}/dist/index.html")
     if(UNIX AND NOT APPLE)
         get_filename_component(GWL_BIN_ABS "${GWL_BIN_DIR}" ABSOLUTE)
         file(COPY "${GWL_ASSETS}/gwlauncher-helmet-128.png" DESTINATION "${GWL_BIN_ABS}")
-        file(WRITE "${GWL_BIN_ABS}/GW_Launcher.desktop" "[Desktop Entry]\nType=Application\nName=GW Launcher\nComment=Launches Guild Wars accounts\nExec=${GWL_BIN_ABS}/GW_Launcher\nIcon=${GWL_BIN_ABS}/gwlauncher-helmet-128.png\nStartupWMClass=gwlauncher\nTerminal=false\nCategories=Game;\n")
+        file(WRITE "${GWL_BIN_ABS}/GW_Launcher.desktop" "[Desktop Entry]\nType=Application\nName=GW Launcher\nComment=Launches Guild Wars accounts\nExec=${GWL_BIN_ABS}/GW_Launcher\nIcon=${GWL_BIN_ABS}/gwlauncher-helmet-128.png\nStartupWMClass=GW_Launcher\nTerminal=false\nCategories=Game;\n")
     endif()
 else()
-    message(FATAL_ERROR "The page isn't built: run build.sh, or 'cd frontend && npm ci && npm run build' first.")
+    message(FATAL_ERROR "The page isn't built: run scripts/build.py, or 'cd frontend && npm ci && npm run build' first.")
 endif()
 endif()

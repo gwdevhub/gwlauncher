@@ -131,14 +131,15 @@ Coming, with live-reload support, perhaps.
 
 ### Building
 
-The launcher is written in C++, with its page in `frontend/`. See [docs/development.md](docs/development.md) for the full build.
+The launcher is written in C++, with its page in `frontend/`.
 
-Build the page, then the launcher:
+Run the bootstrap once (`bash bootstrap.sh` on Linux, `bootstrap.bat` on Windows), then build:
 
 ```
-cd frontend && npm ci && npm run build && cd ../backend
-cmake --preset linux-release && cmake --build --preset linux-release
+python3 scripts/build.py --preset release       # Windows: python scripts\build.py
 ```
 
-- Linux: `bin/linux/release/GW_Launcher`. It runs Guild Wars through Wine, using `GW_Launcher.cli.exe`, which is built into it.
-- Windows: `./build.ps1 -Target windows` writes `bin/windows/GW_Launcher.exe`. The same executable handles the UI and the `--launch` game-launching mode; no separate CLI helper is needed on Windows.
+- Linux: `bin/Release/GW_Launcher` and `bin/Release/GW_Launcher.AppImage`. It runs Guild Wars through Wine, using `GW_Launcher.cli.exe`, which is built into it.
+- Windows: `bin/Release/GW_Launcher.exe`, with `GW_Launcher.pdb` for debugging. The same executable handles the UI and the `--launch` game-launching mode; no separate CLI helper is needed on Windows.
+
+See [docs/development.md](docs/development.md) for the presets, the IDEs and the toolchain.

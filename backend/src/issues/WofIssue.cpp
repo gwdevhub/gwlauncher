@@ -110,6 +110,9 @@ std::vector<std::unique_ptr<Issue>> checkWofProblems(const Account& account) {
             const auto dependency = gwExe->parent_path() / name;
             candidates.push_back({pathToUtf8(dependency), dependency});
         }
+        // The game's asset archive, read from beside Gw.exe.
+        const auto archive = gwExe->parent_path() / "Gw.dat";
+        candidates.push_back({pathToUtf8(archive), archive});
     }
     for (const Mod& mod : account.mods) {
         if (!mod.active) {

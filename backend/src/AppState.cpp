@@ -91,7 +91,7 @@ void fetchSteamIconFor(const std::vector<gwl::Account>& accounts, const std::fun
 }  // namespace
 
 AppState::AppState(std::string pageHtml) : page(std::move(pageHtml)) {
-    executable = gwl::executablePath();
+    executable = gwl::launcherInstallPath();
     try {
         settings = gwl::loadSettings(kSettingsFile);
     } catch (const std::exception& error) {
@@ -493,7 +493,7 @@ void installCommonHandlers(MessageHandler& handler, AppState& app) {
             }
         }
         try {
-            gwl::createShortcut(*desktop / gwl::pathFromUtf8(name + ".lnk"), gwl::executablePath(), "-launch \"" + name + "\"",
+            gwl::createShortcut(*desktop / gwl::pathFromUtf8(name + ".lnk"), gwl::launcherInstallPath(),"-launch \"" + name + "\"",
                                 "GW Launcher shortcut for " + name, gwl::embeddedHelmetPng());
             reply.result(nullptr);
         } catch (const std::exception& error) {

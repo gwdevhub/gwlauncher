@@ -1,0 +1,3 @@
+#!/bin/sh
+# Starts the launcher with the arguments it was given, from the folder it was started in.
+exec "$(dirname "$(readlink -f "$0")")/usr/bin/GW_Launcher" "$@"

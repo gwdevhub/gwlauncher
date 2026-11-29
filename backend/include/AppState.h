@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "Accounts.h"
+#include "GitHub.h"
 #include "Geometry.h"
 #include "Instance.h"
 #include "IssueChecker.h"
@@ -29,6 +30,22 @@
 namespace launcher {
 
 class AccountListWindow;
+
+// An update the launcher offers: the release to download, the file it replaces, and the text of the prompt and progress window.
+struct UpdateOffer {
+    std::string promptTitle;
+    std::string message;
+    std::string notes;
+    std::string releaseUrl;
+    gwl::ReleaseAsset asset;
+    std::string title;
+    std::string heading;
+    std::string note;
+    std::string failure;
+    std::filesystem::path target;
+    // Puts the downloaded file in place of target. Throws std::runtime_error when it can't.
+    std::function<void(const std::filesystem::path& staged)> install;
+};
 
 struct AppState {
     // Windows reads settings and accounts from beside the executable.
@@ -205,9 +222,10 @@ struct AppState {
     std::optional<Json> installState_;
     // Asks GitHub at startup whether a newer launcher is out. Shows the update icon, and the prompt when the setting asks.
     void checkLauncherUpdate();
-    // Asks whether to update to the release. Update downloads and installs it, then this launcher exits.
+    // Asks whether to update to the release. Update installs it, then this launcher restarts.
     void openLauncherUpdatePrompt(const gwl::LauncherRelease& release);
-    void startLauncherUpdate(const gwl::LauncherRelease& release);
+    // The update flow the launcher and the mod list share. done gets whether the file was updated, false when the offer was declined.
+    void offerUpdate(const UpdateOffer& offer, std::function<void(bool updated)> done);
     // Starts a fresh launcher at the executable this one started from, with the same arguments, then closes this one.
     void restart();
     // The arguments the launcher was started with, which a restarted launcher is started with too.

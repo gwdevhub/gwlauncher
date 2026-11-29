@@ -1,16 +1,18 @@
-// GW Launcher's own update, as the launcher's AppState runs it: the startup check, the prompt, and the download and restart.
+// GW Launcher's own update, as the launcher's AppState runs it: the startup check, and the prompt, download and restart the shared
+// update flow gives it.
 
 #include <atomic>
 #include <cstddef>
-#include <exception>
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <system_error>
 #include <thread>
 #include <vector>
 
 #include "AppState.h"
 #include "LauncherUpdate.h"
+#include "ModVersions.h"
 #include "Progress.h"
 #include "Instance.h"
 #include "Process.h"
@@ -23,7 +25,7 @@ namespace launcher {
 
 void AppState::checkLauncherUpdate() {
     std::thread([this] {
-        const std::filesystem::path current = gwl::executablePath();
+        const std::filesystem::path current = gwl::launcherInstallPath();
         gwl::removeLauncherLeftovers(current);
         // A build that doesn't know its commit count doesn't check for updates.
         const std::uint32_t build = gwl::currentBuild();
@@ -31,13 +33,22 @@ void AppState::checkLauncherUpdate() {
             return;
         }
         std::optional<gwl::LauncherRelease> release;
-        try {
-            release = gwl::latestLauncherRelease();
-        } catch (const std::exception&) {
-            // The update check is quiet when GitHub can't be reached, as the Rust launcher's is.
-            return;
+        for (const gwl::ModVersion& version : gwl::checkModVersions({gwl::pathToUtf8(current)})) {
+            const auto revision = gwl::revisionOfTag(version.tag);
+            // The file must differ from the newest release, and that release must be newer than this build, so a local build isn't
+            // offered an older release.
+            if (!version.installed || !version.needsUpdate || !revision || *revision <= build) {
+                continue;
+            }
+            gwl::LauncherRelease found;
+            found.revision = *revision;
+            found.notes = version.notes;
+            found.url = version.releaseUrl;
+            found.download = version.asset.download;
+            found.sha256 = version.asset.sha256;
+            release = found;
         }
-        if (!release || release->revision <= build) {
+        if (!release) {
             return;
         }
         runOnUiThread([this, release] {
@@ -53,47 +64,67 @@ void AppState::checkLauncherUpdate() {
 }
 
 void AppState::openLauncherUpdatePrompt(const gwl::LauncherRelease& release) {
-    const Json prompt{
-        {"title", "GW Launcher update"},
-        {"message", "GW Launcher r" + std::to_string(release.revision) + " is available (current: r" + std::to_string(gwl::currentBuild()) + ")."},
-        {"notes", release.notes},
-        {"releaseUrl", release.url},
-    };
-    openPrompt("update", prompt, 460, 420, [this, release](std::optional<std::size_t> answer) {
-        if (!answer || *answer != 1) {
-            return;
+    UpdateOffer offer;
+    offer.promptTitle = "GW Launcher update";
+    offer.message = "GW Launcher r" + std::to_string(release.revision) + " is available (current: r" + std::to_string(gwl::currentBuild()) + ").";
+    offer.notes = release.notes;
+    offer.releaseUrl = release.url;
+    offer.asset = gwl::ReleaseAsset{release.download, release.sha256};
+    offer.title = "Updating GW Launcher";
+    offer.heading = "Downloading the latest GW Launcher";
+    offer.note = "Restarts after updating.";
+    offer.failure = "GW Launcher couldn't be updated";
+    offer.target = executable;
+    const std::filesystem::path current = executable;
+    offer.install = [current](const std::filesystem::path& staged) { gwl::installLauncherRelease(current, staged); };
+    offerUpdate(offer, [this](bool updated) {
+        if (updated) {
+            restart();
         }
-        if (release.download.empty()) {
-            // Nothing is downloaded: the release page has the new AppImage.
-            gwl::openUrl(release.url);
-            return;
-        }
-        startLauncherUpdate(release);
     });
 }
 
-void AppState::startLauncherUpdate(const gwl::LauncherRelease& release) {
-    const Json popup{
-        {"title", "Updating GW Launcher"},
-        {"heading", "Downloading the latest GW Launcher"},
-        {"note", "Restarts after updating."},
-        {"cancellable", true},
-        {"failure", "GW Launcher couldn't be updated"},
+void AppState::offerUpdate(const UpdateOffer& offer, std::function<void(bool updated)> done) {
+    const Json prompt{
+        {"title", offer.promptTitle},
+        {"message", offer.message},
+        {"notes", offer.notes},
+        {"releaseUrl", offer.releaseUrl},
     };
-    const std::filesystem::path current = executable;
-    runWithProgress(
-        popup,
-        [release, current](const gwl::ProgressReport& report, const std::atomic<bool>& cancel) {
-            const std::filesystem::path staged =
-                current.parent_path() / (".new" + std::filesystem::path(gwl::launcherAssetName()).extension().string());
-            gwl::downloadLauncherRelease(release, staged, cancel, report);
-            gwl::installLauncherRelease(current, staged);
-        },
-        [this](const std::optional<std::string>& failure) {
-            if (!failure) {
-                restart();
-            }
-        });
+    openPrompt("update", prompt, 460, 420, [this, offer, done](std::optional<std::size_t> answer) {
+        if (!answer || *answer != 1) {
+            done(false);
+            return;
+        }
+        if (offer.asset.download.empty()) {
+            // Nothing is downloaded: the release page has the file.
+            gwl::openUrl(offer.releaseUrl);
+            done(false);
+            return;
+        }
+        const Json popup{
+            {"title", offer.title},
+            {"heading", offer.heading},
+            {"note", offer.note},
+            {"cancellable", true},
+            {"failure", offer.failure},
+        };
+        // Staged beside the file it replaces, under a name of its own, so updates to different files never share a download.
+        const std::filesystem::path staged = offer.target.parent_path() / ("." + offer.target.filename().string() + ".download");
+        runWithProgress(
+            popup,
+            [offer, staged](const gwl::ProgressReport& report, const std::atomic<bool>& cancel) {
+                gwl::downloadAsset(offer.asset, staged, cancel, report, "the update");
+                try {
+                    offer.install(staged);
+                } catch (...) {
+                    std::error_code error;
+                    std::filesystem::remove(staged, error);
+                    throw;
+                }
+            },
+            [done](const std::optional<std::string>& failure) { done(!failure); });
+    });
 }
 
 void AppState::restart() {
