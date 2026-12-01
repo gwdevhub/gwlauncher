@@ -41,14 +41,15 @@ std::optional<PasswordHash> rememberedPassword() {
 
 void rememberPassword(const PasswordHash& password) {
     // Created owner-only, so no one else can read the hash while it's written.
-    const int fd = open(kRememberedFile, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    const int fd = open(kRememberedFile, O_WRONLY | O_CREAT, 0600);
     if (fd < 0) {
         return;
     }
-    fchmod(fd, 0600);
-    const std::string text = base64Encode(Bytes(password.begin(), password.end()));
-    [[maybe_unused]] const ssize_t written = write(fd, text.data(), text.size());
+    const bool privateFile = fchmod(fd, 0600) == 0;
     close(fd);
+    if (!privateFile) return;
+    const std::string text = base64Encode(Bytes(password.begin(), password.end()));
+    if (!writeFileBytes(kRememberedFile, bytesOf(text))) forgetPassword();
 }
 
 void forgetPassword() {

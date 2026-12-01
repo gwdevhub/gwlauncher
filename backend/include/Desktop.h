@@ -27,8 +27,4 @@ std::optional<std::string> defaultInstall();
 // The screen's size in pixels, when it can be read.
 std::optional<std::pair<int, int>> screenSize();
 
-// Writes the WebView2 loader, which the launcher carries, beside the launcher, so the windows can load it. Call it before the
-// windows are initialized. It does nothing on Linux.
-void installWebView2Loader();
-
 }  // namespace gwl

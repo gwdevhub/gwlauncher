@@ -67,7 +67,6 @@ if(WIN32)
         message(FATAL_ERROR "The Windows build uses llvm-mingw. Configure it with cmake/toolchains/llvm-mingw.cmake.")
     endif()
     target_sources(gwl_core PRIVATE platform/windows/Desktop.cpp platform/windows/Launch.cpp platform/windows/Network.cpp platform/windows/Crypto.cpp platform/windows/PasswordCache.cpp platform/windows/LauncherUpdate.cpp platform/windows/Wof.cpp platform/windows/Game.cpp platform/windows/Cli.cpp platform/windows/LaunchCli.cpp platform/windows/SystemInfo.cpp platform/windows/Process.cpp platform/windows/Shell.cpp platform/windows/Instance.cpp platform/windows/Tray.cpp platform/windows/StartupWatch.cpp)
-    target_sources(gwl_core PRIVATE platform/windows/WebView2Runtime.cpp)
     target_link_libraries(gwl_core PUBLIC user32 ole32 shell32 shlwapi uuid comdlg32 ws2_32 bcrypt advapi32 crypt32)
 elseif(UNIX AND NOT APPLE)
     # The headers only: the libraries themselves are opened at runtime, so they're not linked.

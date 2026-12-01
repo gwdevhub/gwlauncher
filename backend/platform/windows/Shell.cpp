@@ -78,10 +78,24 @@ void createShortcut(const fs::path& file, const fs::path& target, const std::str
         link->SetArguments(toWide(arguments).c_str());
         link->SetWorkingDirectory(target.parent_path().wstring().c_str());
         link->SetDescription(toWide(description).c_str());
-        IPersistFile* persist = nullptr;
-        result = link->QueryInterface(IID_IPersistFile, reinterpret_cast<void**>(&persist));
+        IPersistStream* persist = nullptr;
+        result = link->QueryInterface(IID_IPersistStream, reinterpret_cast<void**>(&persist));
         if (SUCCEEDED(result)) {
-            result = persist->Save(file.wstring().c_str(), TRUE);
+            IStream* stream = nullptr;
+            result = CreateStreamOnHGlobal(nullptr, TRUE, &stream);
+            if (SUCCEEDED(result)) {
+                result = persist->Save(stream, TRUE);
+                STATSTG stat{};
+                if (SUCCEEDED(result)) result = stream->Stat(&stat, STATFLAG_NONAME);
+                if (SUCCEEDED(result)) result = stream->Seek({}, STREAM_SEEK_SET, nullptr);
+                if (SUCCEEDED(result)) {
+                    Bytes bytes(static_cast<std::size_t>(stat.cbSize.QuadPart));
+                    ULONG read = 0;
+                    result = stream->Read(bytes.data(), static_cast<ULONG>(bytes.size()), &read);
+                    if (SUCCEEDED(result) && (read != bytes.size() || !writeFileBytes(file, bytes))) result = E_FAIL;
+                }
+                stream->Release();
+            }
             persist->Release();
         }
         link->Release();

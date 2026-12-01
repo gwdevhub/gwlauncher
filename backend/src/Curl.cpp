@@ -1,10 +1,9 @@
 #include "Curl.h"
 
-#include <atomic>
+#include <charconv>
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
-#include <fstream>
 #include <mutex>
 #include <sstream>
 
@@ -40,7 +39,6 @@ std::mutex cacheMutex;
 // Read from the file once, then kept in memory.
 Json responseCache;
 bool responseCacheLoaded = false;
-std::atomic<std::uint64_t> tempCounter{0};
 
 fs::path responseCachePath() {
     return fs::temp_directory_path() / "gwl-curl-cache.json";
@@ -117,8 +115,7 @@ void keepEntry(const std::string& key, const CachedEntry& entry, std::int64_t li
             it = responseCache.erase(it);
         }
     }
-    std::ofstream out(responseCachePath(), std::ios::binary | std::ios::trunc);
-    out << responseCache.dump();
+    writeFileBytes(responseCachePath(), bytesOf(responseCache.dump()));
 }
 
 Response parseHeaders(const std::string& text) {
@@ -171,9 +168,6 @@ std::optional<std::string> curlFetch(const CurlRequest& request) {
         }
     }
 
-    const std::string id = std::to_string(tempCounter++);
-    const fs::path dest = request.output ? *request.output : fs::temp_directory_path() / ("gwl-curl-" + id + ".tmp");
-    const fs::path headers = fs::temp_directory_path() / ("gwl-curl-" + id + ".headers");
     std::vector<std::string> argv{"curl", "-sfL"};
     argv.insert(argv.end(), request.options.begin(), request.options.end());
     if (cached) {
@@ -184,23 +178,21 @@ std::optional<std::string> curlFetch(const CurlRequest& request) {
         if (stored && !stored->lastModified.empty()) {
             argv.insert(argv.end(), {"-H", "If-Modified-Since: " + stored->lastModified});
         }
-        argv.insert(argv.end(), {"-D", pathToUtf8(headers)});
     }
-    argv.insert(argv.end(), {"-o", pathToUtf8(dest), request.url});
-    const int exitCode = runProgram(argv);
-    const Response response = cached ? parseHeaders(textOf(readFileBytes(headers).value_or(Bytes()))) : Response{};
-    std::error_code error;
-    fs::remove(headers, error);
-    if (exitCode != 0) {
-        fs::remove(dest, error);
-        return std::nullopt;
-    }
+    argv.insert(argv.end(), {"-D", "-", "-w", "\n%{size_header}", request.url});
+    std::string output;
+    if (runProgram(argv, &output) != 0) return std::nullopt;
+    const auto footer = output.rfind('\n');
+    if (footer == std::string::npos) return std::nullopt;
+    std::size_t headerSize = 0;
+    const auto parsed = std::from_chars(output.data() + footer + 1, output.data() + output.size(), headerSize);
+    if (parsed.ec != std::errc{} || parsed.ptr != output.data() + output.size() || headerSize > footer) return std::nullopt;
+    const Response response = cached ? parseHeaders(output.substr(0, headerSize)) : Response{};
+    const std::string body = output.substr(headerSize, footer - headerSize);
     if (request.output) {
+        if (!writeFileBytes(*request.output, bytesOf(body))) return std::nullopt;
         return std::string();
     }
-
-    const std::string body = textOf(readFileBytes(dest).value_or(Bytes()));
-    fs::remove(dest, error);
     if (cached && response.status == 304 && stored) {
         std::lock_guard<std::mutex> lock(cacheMutex);
         stored->fetched = nowSeconds();

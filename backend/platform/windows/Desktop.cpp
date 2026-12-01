@@ -17,7 +17,6 @@
 #include "Settings.h"
 #include "StartupWatch.h"
 #include "WebViewWindow.h"
-#include "WebView2Runtime.h"
 #include "utils/Files.h"
 #include "utils/Strings.h"
 
@@ -103,7 +102,7 @@ std::filesystem::path webViewDataFolder() {
 }
 
 bool confirmRetry(const std::string& message) {
-    const std::wstring text = toWide(describeWebView2Failure(message) + "\n\nRetry recreates the interface; running jobs are not restarted. Cancel exits GW Launcher.\nPress Ctrl+C to copy this error.");
+    const std::wstring text = toWide(message + "\n\nRetry recreates the interface; running jobs are not restarted. Cancel exits GW Launcher.\nPress Ctrl+C to copy this error.");
     pauseStartupMonitoring(true);
     const int answer = MessageBoxW(nullptr, text.c_str(), L"GW Launcher interface error", MB_RETRYCANCEL | MB_ICONERROR);
     pauseStartupMonitoring(false);

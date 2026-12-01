@@ -16,15 +16,11 @@ Tracking issue: https://github.com/gwdevhub/gwlauncher/issues/264
 - Account replies use fallback icons immediately; on-demand path icons are a separate feature PR.
 - Unexpected worker/COM callback exceptions and UI dispatch failures produce native errors. Fatal internal errors require restarting rather than leaving an incomplete operation silently pending.
 
-## WebView2 discovery and loader installation
+## File writes and WebView2
 
-- Modlist write verification is specific to `modlist.txt`; it is not a general disk-write wrapper. The Windows loader installer separately closes and reads back the staged DLL, then reads back the installed DLL after replacement. It retries up to three times with a 200 ms delay and reports the failed operation and path. An existing byte-identical DLL needs no write. The windowing library sees that matching DLL and skips its own extraction.
-- A launcher preflight runs before the windowing library's generic runtime check. Loader load failures retain the Windows error code and description; missing exports name the function. Runtime discovery failures retain the HRESULT, including successful calls that unexpectedly return no version string.
-- Discovery errors include applicable environment/registry overrides and evidence of an existing Evergreen installation (machine/current-user registration and runtime files in the standard Program Files/LocalAppData locations). These are diagnostic clues, not proof that the installation works. An installation under another user's account cannot be reliably diagnosed from the current account; the missing-runtime advice explains the per-user distinction.
-- No `WEBVIEW2_BROWSER_EXECUTABLE_FOLDER` variable is needed for a normal Evergreen installation. The official loader already searches machine-wide and current-user installations. Explicit overrides also affect environment creation and take precedence over a supplied browser path. Searching directories to select a replacement runtime would mask configuration errors and depend on Evergreen's changing version directories, so the extra location checks only inform repair advice; they do not select a runtime or change overrides.
-- The effective profile directory (including an override) is created before window startup, with directory errors reported directly. Later environment/controller HRESULTs receive Windows descriptions and advice for permissions, file collisions, disk space, conflicting profile options, unsupported runtimes, missing/uninstalled runtimes, invalid binaries, and COM initialization. A generic initialization failure can suggest a blocked subprocess or damaged profile, but cannot distinguish those causes conclusively.
-
-Microsoft documents discovery order, override precedence, and initialization HRESULTs in the [WebView2 Win32 globals reference](https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/webview2-idl#createcorewebview2environmentwithoptions).
+- Launcher file output uses `writeFile` in `utils/Files.cpp`: write, close, compare the size on disk with the expected content size. `writeFileBytes` and `copyFile` use that same implementation; streamed WOF output supplies its uncompressed size. Modlist retries call the shared writer too.
+- WebView2 loader extraction and diagnostics belong to the WebViewWindow submodule. The launcher has no separate runtime preflight or DLL writer. The submodule closes and size-verifies the extracted DLL before replacement, preserves Windows errors/HRESULTs, and distinguishes discovery from initialization failures.
+- Normal Evergreen discovery needs no environment variable. The official loader already searches machine-wide and current-user installations; stale overrides should be corrected rather than bypassed with a second runtime search.
 
 ## Windows verification matrix
 
@@ -32,15 +28,15 @@ Run these against a separately requested Windows build. Fault injection requires
 
 | Fault / action | Expected result |
 | --- | --- |
-| Start with a missing or different loader DLL in a writable launcher folder | Staged and final DLL contents match the embedded resource before loading; the next normal start does not rewrite it |
-| Deny staged writes, hold the old loader open, or alter/quarantine staged/final DLL bytes | Three bounded installation attempts, then an error naming the path and failed write/verification/replacement; no runtime-download prompt |
+| Write empty, binary, and streamed files; simulate close failure, truncation, or quarantine | The shared writer succeeds only after close and an on-disk size equal to the expected content size |
+| Start with a missing or different loader DLL in a writable launcher folder | The submodule closes and size-verifies the staged DLL before loading; the next normal start does not rewrite it |
+| Deny staged writes, hold the old loader open, or truncate/quarantine the staged DLL | The submodule reports the failed write/size-verification/replacement with its path |
 | Make Windows reject the loader or simulate a missing export | Windows load error code/description or the missing export's name; advice refers to the launcher DLL rather than an absent runtime |
-| Return an unexpected version-query failure, success with null/empty version, or failure with an allocated string | HRESULT is retained; no unconditional claim that WebView2 is absent; returned strings and loader handles are released |
-| Set a stale browser-folder override, including a matching HKLM/HKCU app-specific or wildcard policy | Discovery error identifies the relevant override; no silent runtime-selection fallback or configuration changes |
-| Leave runtime files/registration present but make discovery fail | Error reports installation evidence and recommends repair instead of saying the runtime isn't installed |
+| Return an unexpected version-query failure, success with null/empty version, or failure with an allocated string | The submodule reports the failed query or missing version without claiming WebView2 is absent; returned strings are released |
+| Set a stale browser-folder override | Discovery error includes the override and HRESULT; no silent runtime-selection fallback or configuration changes |
 | No runtime available to the current user, including runtime installed only for another account | Instructions explain per-user/all-user installation and that opening the download link is not installation; the startup watchdog pauses while the prompt is open |
-| Put a file at the effective profile-directory path, or deny directory creation | Error names the effective profile path and filesystem failure before the interface opens |
-| Return access-denied, disk-full, invalid-state, unsupported-path, missing-runtime, bad-image, or COM HRESULTs during environment/controller creation | Retry/Cancel preserves the original operation and HRESULT, adds Windows text and specific recovery advice, and includes the profile path and relevant overrides |
+| Put a file at the profile-directory path, or deny directory creation | Error names the profile path and filesystem failure |
+| Return access-denied, disk-full, invalid-state, or unsupported-path HRESULTs during environment/controller creation | The submodule preserves the operation and HRESULT and supplies specific advice to the launcher's existing Retry/Cancel dialog |
 | Block loader initialization or initial settings/account-file reading before the UI pump starts | Independent watchdog displays the startup stage after 30 seconds; acknowledging the native diagnostic exits the blocked launcher |
 | Reject the first `accounts` reply; allow the next poll to succeed | Visible error followed by populated rows, regardless of account count |
 | Delay `accounts` past 15 seconds or drop its reply | Read timeout and Retry, never the successful-empty UI |

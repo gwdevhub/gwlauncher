@@ -112,10 +112,8 @@ std::size_t updateGwClients(const std::vector<fs::path>& paths, const GwReport& 
     std::size_t done = 0;
     for (const fs::path& path : stale) {
         report("Copying Gw.exe to client paths", static_cast<double>(done) / total);
-        std::error_code error;
-        fs::copy_file(source, path, fs::copy_options::overwrite_existing, error);
-        if (error) {
-            throw std::runtime_error("Could not copy Gw.exe to " + pathToUtf8(path) + ": " + error.message());
+        if (!copyFile(source, path)) {
+            throw std::runtime_error("Could not copy Gw.exe to " + pathToUtf8(path));
         }
         done += 1;
     }

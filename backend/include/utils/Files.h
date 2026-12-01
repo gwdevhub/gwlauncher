@@ -2,7 +2,10 @@
 
 #pragma once
 
+#include <cstdint>
 #include <filesystem>
+#include <functional>
+#include <ostream>
 #include <optional>
 #include <string>
 
@@ -17,8 +20,12 @@ std::string pathToUtf8(const std::filesystem::path& path);
 // The file's bytes, or nothing when it can't be read.
 std::optional<Bytes> readFileBytes(const std::filesystem::path& path);
 
-// Writes the bytes, replacing the file. Returns false when the file can't be written.
+// Closes the written file and verifies its size on disk before reporting success.
+bool writeFile(const std::filesystem::path& path, std::uintmax_t size, const std::function<bool(std::ostream&)>& write);
+
 bool writeFileBytes(const std::filesystem::path& path, const Bytes& bytes);
+
+bool copyFile(const std::filesystem::path& source, const std::filesystem::path& target);
 
 // Whether a file can be created in the folder, by writing and removing a probe file. A folder that doesn't exist yet is judged by the
 // nearest folder that does, since launching creates it.

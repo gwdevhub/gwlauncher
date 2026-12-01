@@ -339,7 +339,9 @@ void copyIfChanged(const fs::path& from, const fs::path& to) {
     }
     const bool stale = !fs::exists(to) || fs::file_size(from) != fs::file_size(to) || fs::last_write_time(from) > fs::last_write_time(to);
     if (stale) {
-        fs::copy_file(from, to, fs::copy_options::overwrite_existing);
+        if (!copyFile(from, to)) {
+            throw std::runtime_error("Could not copy " + from.string() + " to " + to.string());
+        }
     }
 }
 
@@ -515,8 +517,13 @@ void startGame(const Account& original, const std::string& dir, std::uint32_t ti
     const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
     const std::string name = "launch-account-" + std::to_string(getpid()) + "-" + std::to_string(stamp) + ".json";
     const fs::path accountFile = fs::path(dir) / name;
-    std::ofstream(accountFile) << file.dump();
+    if (!writeFileBytes(accountFile, bytesOf(file.dump()))) {
+        throw std::runtime_error("The launch file couldn't be written to " + pathToUtf8(accountFile));
+    }
     const fs::path errorFile = fs::path(dir) / (name + ".errors");
+    if (!writeFileBytes(errorFile, {})) {
+        throw std::runtime_error("The launch's error file couldn't be made: " + pathToUtf8(errorFile));
+    }
 
     struct Cleanup {
         fs::path accountFile;
@@ -550,7 +557,7 @@ void startGame(const Account& original, const std::string& dir, std::uint32_t ti
         posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0);
         posix_spawn_file_actions_addopen(&actions, 1, "/dev/null", O_WRONLY, 0);
     }
-    posix_spawn_file_actions_addopen(&actions, 2, errorFile.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    posix_spawn_file_actions_addopen(&actions, 2, errorFile.c_str(), O_WRONLY, 0);
 
     pid_t pid = 0;
     try {
@@ -849,8 +856,5 @@ std::filesystem::path defaultGameFolder() {
 void setDefaultGame(const std::filesystem::path& exe) {
     setGamePath(systemRuntime(launcherDataDir()), exe.string());
 }
-
-// Linux has no WebView2 loader: the windows use WebKitGTK, which the system provides.
-void installWebView2Loader() {}
 
 }  // namespace gwl

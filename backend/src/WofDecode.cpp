@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cstdio>
-#include <fstream>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -598,41 +597,41 @@ void decodeStream(const ReadExact& readExact, std::uint32_t algorithm, const std
         ends[chunkCount - 1] = streamSize - tableBytes;
     }
 
-    std::ofstream output(work, std::ios::binary | std::ios::trunc);
-    if (!output) {
-        fail("Could not write " + pathToUtf8(work));
-    }
-    std::size_t start = 0;
-    for (std::size_t i = 0; i < chunkCount; ++i) {
-        if (cancel.load()) {
-            fail("Cancelled.");
-        }
-        const std::size_t expect = i + 1 < chunkCount ? chunk : uncompressed - (chunkCount - 1) * chunk;
-        if (ends[i] < start) {
-            fail("The chunk table goes backwards.");
-        }
-        const std::size_t size = ends[i] - start;
-        start = ends[i];
-
-        Bytes bytes;
-        if (size == 0) {
-            bytes.assign(expect, 0);
-        } else {
-            Bytes raw(size, 0);
-            if (!readExact(raw.data(), size)) {
-                fail("The compressed data is cut off: the chunk ended early.");
+    const bool written = writeFile(work, uncompressed, [&](std::ostream& output) {
+        std::size_t start = 0;
+        for (std::size_t i = 0; i < chunkCount; ++i) {
+            if (cancel.load()) {
+                fail("Cancelled.");
             }
-            bytes = size == expect ? raw : decodeChunk(raw, expect, algorithm, i);
-        }
-        output.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+            const std::size_t expect = i + 1 < chunkCount ? chunk : uncompressed - (chunkCount - 1) * chunk;
+            if (ends[i] < start) {
+                fail("The chunk table goes backwards.");
+            }
+            const std::size_t size = ends[i] - start;
+            start = ends[i];
 
-        if (i % 64 == 0 || i + 1 == chunkCount) {
-            const std::uint64_t doneBytes = std::min<std::uint64_t>((i + 1) * chunk, uncompressed);
-            report(megabytes(doneBytes) + " of " + megabytes(uncompressed) + " MB",
-                   static_cast<double>(i) / static_cast<double>(chunkCount));
+            Bytes bytes;
+            if (size == 0) {
+                bytes.assign(expect, 0);
+            } else {
+                Bytes raw(size, 0);
+                if (!readExact(raw.data(), size)) {
+                    fail("The compressed data is cut off: the chunk ended early.");
+                }
+                bytes = size == expect ? raw : decodeChunk(raw, expect, algorithm, i);
+            }
+            output.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+            if (!output) return false;
+
+            if (i % 64 == 0 || i + 1 == chunkCount) {
+                const std::uint64_t doneBytes = std::min<std::uint64_t>((i + 1) * chunk, uncompressed);
+                report(megabytes(doneBytes) + " of " + megabytes(uncompressed) + " MB",
+                       static_cast<double>(i) / static_cast<double>(chunkCount));
+            }
         }
-    }
-    if (!output) {
+        return static_cast<bool>(output);
+    });
+    if (!written) {
         fail("Could not write " + pathToUtf8(work));
     }
 }

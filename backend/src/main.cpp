@@ -15,7 +15,6 @@
 #ifdef _WIN32
 #include "Cli.h"
 #include "StartupWatch.h"
-#include "WebView2Runtime.h"
 #endif
 
 int main(int argc, char** argv) {
@@ -43,12 +42,7 @@ int main(int argc, char** argv) {
 #ifdef _WIN32
         gwl::startStartupMonitoring();
 #endif
-        // The WebView2 loader is written beside the launcher before the windows start, and the dialogs are titled GW Launcher.
-        gwl::installWebView2Loader();
         setApplicationName("GW Launcher");
-#ifdef _WIN32
-        gwl::requireWebView2Runtime();
-#endif
         initializeWindowing();
         setApplicationIcon(gwl::embeddedHelmetPng());
 #ifdef _WIN32

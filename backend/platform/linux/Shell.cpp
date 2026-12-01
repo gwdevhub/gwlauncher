@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "Process.h"
+#include "utils/Files.h"
 
 namespace gwl {
 
@@ -50,9 +51,7 @@ const ClipboardApi* clipboardApi() {
 
 // Writes the file's bytes, replacing it.
 void writeFile(const fs::path& file, const std::string& bytes, const std::string& what) {
-    std::ofstream out(file, std::ios::binary | std::ios::trunc);
-    out << bytes;
-    if (!out) {
+    if (!writeFileBytes(file, bytesOf(bytes))) {
         throw std::runtime_error("Could not write the " + what + ": " + file.string());
     }
 }
