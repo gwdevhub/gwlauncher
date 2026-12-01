@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <functional>
@@ -670,6 +671,12 @@ std::unique_ptr<GameProcess> startPatched(const Account& account, const fs::path
     } catch (const std::runtime_error&) {
         game->terminate();
         throw;
+    }
+    // The game is already running, so a failed restore is reported rather than failing the launch.
+    if (modlist) {
+        if (const auto failure = modlist->restore()) {
+            std::fprintf(stderr, "%s\n", failure->c_str());
+        }
     }
     return game;
 }
