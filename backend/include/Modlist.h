@@ -20,7 +20,9 @@ public:
                                                  const std::optional<std::filesystem::path>& gmodDll,
                                                  const std::filesystem::path& gameExe);
 
-    // Puts the lists back as they were.
+    // Puts the lists back as they were, once. Returns the failure text when a list can't be restored; the destructor restores too.
+    std::optional<std::string> restore();
+
     ~ModlistGuard();
 
     ModlistGuard(const ModlistGuard&) = delete;
@@ -35,6 +37,7 @@ private:
     std::optional<std::string> gmodOriginal_;
     // The game folder's list, kept only when it was blanked. Left alone when it's the same file as gMod's.
     std::optional<std::pair<std::filesystem::path, std::string>> gameFile_;
+    bool restored_ = false;
 };
 
 }  // namespace gwl
