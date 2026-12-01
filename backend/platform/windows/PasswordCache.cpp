@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <string>
+#include <system_error>
 
 #include "utils/Strings.h"
 
@@ -60,15 +61,19 @@ std::optional<PasswordHash> rememberedPassword() {
 void rememberPassword(const PasswordHash& password) {
     const auto protectedHash = dpapi(Bytes(password.begin(), password.end()), true);
     if (!protectedHash) {
-        return;
-    }
-    HKEY key = nullptr;
-    if (RegCreateKeyExA(HKEY_CURRENT_USER, kSessionKey, 0, nullptr, 0, KEY_WRITE, nullptr, &key, nullptr) != ERROR_SUCCESS) {
-        return;
+        throw std::system_error(GetLastError(), std::system_category(), "Could not protect the remembered password");
     }
     const std::string text = base64Encode(*protectedHash);
-    RegSetValueExA(key, kCachedPassword, 0, REG_SZ, reinterpret_cast<const BYTE*>(text.c_str()), static_cast<DWORD>(text.size() + 1));
+    HKEY key = nullptr;
+    LSTATUS result = RegCreateKeyExA(HKEY_CURRENT_USER, kSessionKey, 0, nullptr, 0, KEY_WRITE, nullptr, &key, nullptr);
+    if (result != ERROR_SUCCESS) {
+        throw std::system_error(result, std::system_category(), "Could not open the remembered-password registry key");
+    }
+    result = RegSetValueExA(key, kCachedPassword, 0, REG_SZ, reinterpret_cast<const BYTE*>(text.c_str()), static_cast<DWORD>(text.size() + 1));
     RegCloseKey(key);
+    if (result != ERROR_SUCCESS) {
+        throw std::system_error(result, std::system_category(), "Could not save the remembered password");
+    }
 }
 
 void forgetPassword() {
