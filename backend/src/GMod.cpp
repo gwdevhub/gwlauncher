@@ -38,7 +38,7 @@ bool isUsableDll(const std::string& path) {
 }
 
 GModRelease latestGMod() {
-    const Json releases = fetchReleases(kReleases, "Couldn't reach GitHub for gMod.dll.");
+    const Json releases = fetchReleases(kReleases, "Fetching GitHub releases for gMod.dll");
     for (const Json& release : releases) {
         if (!isPublished(release)) {
             continue;

@@ -19,8 +19,8 @@ struct ReleaseAsset {
 };
 
 // The releases at a URL. The curl response is kept for ten minutes, in a file in the temp folder, so the same request isn't sent again.
-// Throws std::runtime_error with unreachable when GitHub can't be reached, or with a message of its own when the reply isn't a list of releases.
-Json fetchReleases(const std::string& url, const std::string& unreachable);
+// Throws with the operation context, URL, and failure details.
+Json fetchReleases(const std::string& url, const std::string& context);
 
 // Whether a release is published, rather than a draft or a prerelease.
 bool isPublished(const Json& release);
@@ -28,7 +28,7 @@ bool isPublished(const Json& release);
 // The asset with this name in the release. Nothing when the release has no such asset.
 std::optional<ReleaseAsset> assetNamed(const Json& release, const std::string& name);
 
-// Downloads url to dest in one curl call. Throws std::runtime_error with failure when it can't, and removes dest first.
+// Downloads url to dest in one curl call; failures include the caller's message and request/write details.
 void downloadFile(const std::string& url, const std::filesystem::path& dest, const std::string& failure);
 
 // Whether the file's SHA-256 is the digest.

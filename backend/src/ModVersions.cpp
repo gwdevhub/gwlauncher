@@ -53,7 +53,7 @@ std::string releasesUrl(const std::string& repo) {
 // The newest published release with the binary. Throws std::runtime_error when GitHub can't be reached or has no such release.
 ModVersion latestRelease(const KnownBinary& known) {
     const std::string repo = known.repo;
-    const Json releases = fetchReleases(releasesUrl(repo), "Couldn't reach GitHub for " + std::string(known.fileName) + ".");
+    const Json releases = fetchReleases(releasesUrl(repo), "Fetching GitHub releases for " + std::string(known.fileName));
     for (const Json& release : releases) {
         if (!isPublished(release)) {
             continue;

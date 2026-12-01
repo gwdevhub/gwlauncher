@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <mutex>
 #include <sstream>
+#include <stdexcept>
 
 #include "Messages.h"
 #include "Process.h"
@@ -17,6 +18,11 @@ namespace gwl {
 namespace fs = std::filesystem;
 
 namespace {
+
+[[noreturn]] void failRequest(const CurlRequest& request, const std::string& reason) {
+    const auto context = request.errorContext.empty() ? std::string() : request.errorContext + "\n";
+    throw std::runtime_error(context + "Request to " + request.url + " failed: " + reason);
+}
 
 // A kept response: its body, when it was fetched, and the validators the server sent with it.
 struct CachedEntry {
@@ -97,9 +103,9 @@ std::optional<CachedEntry> entryFor(const std::string& key) {
 
 // Stores the entry under the key with its lifetime, drops the entries that have expired, and writes the cache. An entry with a
 // validator is kept after it expires, so it can still be revalidated. The caller holds cacheMutex.
-void keepEntry(const std::string& key, const CachedEntry& entry, std::int64_t lifetime) {
+void keepEntry(const std::string& key, const CachedEntry& entry, const CurlRequest& request) {
     loadResponseCache();
-    Json json{{"fetched", entry.fetched}, {"body", entry.body}, {"lifetime", lifetime}};
+    Json json{{"fetched", entry.fetched}, {"body", entry.body}, {"lifetime", request.cacheFor.count()}};
     if (!entry.etag.empty()) {
         json["etag"] = entry.etag;
     }
@@ -115,7 +121,10 @@ void keepEntry(const std::string& key, const CachedEntry& entry, std::int64_t li
             it = responseCache.erase(it);
         }
     }
-    writeFileBytes(responseCachePath(), bytesOf(responseCache.dump()));
+    const auto path = responseCachePath();
+    if (!writeFileBytes(path, bytesOf(responseCache.dump()))) {
+        failRequest(request, "could not write or size-verify the curl response cache at " + pathToUtf8(path));
+    }
 }
 
 Response parseHeaders(const std::string& text) {
@@ -153,7 +162,7 @@ Response parseHeaders(const std::string& text) {
 
 }  // namespace
 
-std::optional<std::string> curlFetch(const CurlRequest& request) {
+std::string curlFetch(const CurlRequest& request) {
     // Only a text response to a request with a cache time is kept. A download to a file is never kept.
     const std::int64_t lifetime = request.cacheFor.count();
     const bool cached = lifetime > 0 && !request.output;
@@ -181,28 +190,37 @@ std::optional<std::string> curlFetch(const CurlRequest& request) {
     }
     argv.insert(argv.end(), {"-D", "-", "-w", "\n%{size_header}", request.url});
     std::string output;
-    if (runProgram(argv, &output) != 0) return std::nullopt;
+    const int exitCode = runProgram(argv, &output);
+    if (exitCode < 0) failRequest(request, "could not start curl or read its output");
     const auto footer = output.rfind('\n');
-    if (footer == std::string::npos) return std::nullopt;
+    if (footer == std::string::npos) failRequest(request, "curl returned no response metadata (exit code " + std::to_string(exitCode) + ")");
     std::size_t headerSize = 0;
     const auto parsed = std::from_chars(output.data() + footer + 1, output.data() + output.size(), headerSize);
-    if (parsed.ec != std::errc{} || parsed.ptr != output.data() + output.size() || headerSize > footer) return std::nullopt;
-    const Response response = cached ? parseHeaders(output.substr(0, headerSize)) : Response{};
+    if (parsed.ec != std::errc{} || parsed.ptr != output.data() + output.size() || headerSize > footer) {
+        failRequest(request, "curl returned invalid header-size metadata (exit code " + std::to_string(exitCode) + ")");
+    }
+    const Response response = parseHeaders(output.substr(0, headerSize));
+    if (exitCode != 0) {
+        const auto status = response.status ? ", HTTP status " + std::to_string(response.status) : std::string();
+        failRequest(request, "curl exited with code " + std::to_string(exitCode) + status);
+    }
     const std::string body = output.substr(headerSize, footer - headerSize);
     if (request.output) {
-        if (!writeFileBytes(*request.output, bytesOf(body))) return std::nullopt;
+        if (!writeFileBytes(*request.output, bytesOf(body))) {
+            failRequest(request, "could not write or size-verify the download at " + pathToUtf8(*request.output));
+        }
         return std::string();
     }
     if (cached && response.status == 304 && stored) {
         std::lock_guard<std::mutex> lock(cacheMutex);
         stored->fetched = nowSeconds();
-        keepEntry(key, *stored, lifetime);
+        keepEntry(key, *stored, request);
         return stored->body;
     }
     if (cached && (!request.valid || request.valid(body))) {
         const CachedEntry entry{body, nowSeconds(), response.etag, response.lastModified};
         std::lock_guard<std::mutex> lock(cacheMutex);
-        keepEntry(key, entry, lifetime);
+        keepEntry(key, entry, request);
     }
     return body;
 }
