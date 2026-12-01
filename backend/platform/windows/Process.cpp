@@ -56,17 +56,11 @@ int runProgram(const std::vector<std::string>& argv, std::string* output) {
     }
     bool readOk = true;
     if (output) {
-        output->clear();
-        char buffer[8192];
-        DWORD count = 0;
-        for (;;) {
-            if (!ReadFile(readPipe, buffer, sizeof(buffer), &count, nullptr)) {
-                readOk = GetLastError() == ERROR_BROKEN_PIPE;
-                break;
-            }
-            if (!count) break;
-            output->append(buffer, count);
-        }
+        readOk = readProcessOutput(*output, [&](char* buffer, std::size_t size) -> std::ptrdiff_t {
+            DWORD count = 0;
+            if (ReadFile(readPipe, buffer, static_cast<DWORD>(size), &count, nullptr)) return count;
+            return GetLastError() == ERROR_BROKEN_PIPE ? 0 : -1;
+        });
         CloseHandle(readPipe);
     }
     WaitForSingleObject(info.hProcess, INFINITE);

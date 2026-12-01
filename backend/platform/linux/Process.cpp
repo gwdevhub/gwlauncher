@@ -51,17 +51,13 @@ int runProgram(const std::vector<std::string>& argv, std::string* output) {
     }
     bool readOk = true;
     if (output) {
-        output->clear();
-        char buffer[8192];
-        for (;;) {
-            const auto count = read(pipes[0], buffer, sizeof(buffer));
-            if (count > 0) output->append(buffer, static_cast<std::size_t>(count));
-            else if (count < 0 && errno == EINTR) continue;
-            else {
-                readOk = count == 0;
-                break;
-            }
-        }
+        readOk = readProcessOutput(*output, [&](char* buffer, std::size_t size) {
+            ssize_t count;
+            do {
+                count = read(pipes[0], buffer, size);
+            } while (count < 0 && errno == EINTR);
+            return count;
+        });
         close(pipes[0]);
     }
     int status = 0;
