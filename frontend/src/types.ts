@@ -65,6 +65,7 @@ export interface Issue {
     canInstallSteam?: boolean;
     canInstallProton?: boolean;
     canInstallWine?: boolean;
+    canEditAccount?: boolean;
 }
 
 export interface ModDraft {

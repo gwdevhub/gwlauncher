@@ -77,6 +77,11 @@ function IssueList({
 
     const sorted = [...issues].sort((a, b) => a.severity - b.severity);
 
+    // Opens the account's editor in its own window, so this window stays open to re-check once the account is saved.
+    const editAccount = () => {
+        call('openWindow', `editor:${JSON.stringify([view.index])}`, 'editor', [view.index]);
+    };
+
     const fix = async (issue: Issue) => {
         if (issue.wofPath) {
             // The decompressed file replaces the original, so the user confirms first.
@@ -119,6 +124,11 @@ function IssueList({
                         {fixable && (
                             <Button className="small fix mt-2.5 block" disabled={busy === issue} onClick={() => fix(issue)}>
                                 Fix
+                            </Button>
+                        )}
+                        {issue.canEditAccount && (
+                            <Button className="small fix mt-2.5 block" onClick={editAccount}>
+                                Edit account
                             </Button>
                         )}
                     </div>

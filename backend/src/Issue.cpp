@@ -12,6 +12,7 @@ Json Issue::toJson() const {
         {"canInstallSteam", false},
         {"canInstallProton", false},
         {"canInstallWine", false},
+        {"canEditAccount", false},
     };
     describe(json);
     return json;
