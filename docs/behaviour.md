@@ -103,7 +103,7 @@ The game is matched by its exe path. The Linux and Windows builds use the same k
   - Wine isn't installed for a non-Steam account. *(Linux only)*
   - Texmods are active without gMod.dll.
   - A file is a Windows-compacted (WOF) file the launcher can't read. *(Linux only)*
-- **Warning:** an active mod file is missing.
+  - An active mod file is missing, or isn't a 32-bit DLL or a .tpf/.zip texmod. These offer **Edit account**: the issues window opens the account's editor, and **Re-check** runs the checks again after saving.
 - **Fixes:**
   - Steam not running: starts Steam in the background.
   - No Proton: asks Steam to install Proton Experimental. Steam shows its own confirmation. *(Linux only)*

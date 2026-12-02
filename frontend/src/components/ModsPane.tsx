@@ -15,6 +15,8 @@ export function ModsPane({ draft, update }: { draft: AccountDraft; update: (patc
     const [updates, setUpdates] = useState<Record<string, ModUpdate>>({});
     // The gMod.dll row shown for texmods. It's displayed, not saved with the account.
     const [gmodRow, setGmodRow] = useState<ModDraft | null>(null);
+    // The problem each listed file has on this computer, by its path. A row that's missing or invalid shows it below its name.
+    const [problems, setProblems] = useState<Record<string, string>>({});
 
     // Plugin-folder files depend on the game's folder and on whether the account uses them.
     useEffect(() => {
@@ -45,6 +47,7 @@ export function ModsPane({ draft, update }: { draft: AccountDraft; update: (patc
     const lockedOn = (mod: ModDraft) => texmodActive && fileName(mod.fileName).toLowerCase() === 'gmod.dll';
     const listed = [...rows.map(mod => ({ mod, auto: false })), ...autoRows.map(mod => ({ mod, auto: true }))];
     const rowNames = listed.map(({ mod }) => mod.fileName);
+    const problemOf = (mod: ModDraft) => problems[mod.fileName] ?? mod.problem;
 
     // The gMod.dll row is asked for again too, since its file may have appeared since the row was made.
     const checkUpdates = (names: string[]) => {
@@ -76,6 +79,25 @@ export function ModsPane({ draft, update }: { draft: AccountDraft; update: (patc
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [gmodKey]);
 
+    // Every listed file is checked for existence and validity, as the gMod.dll row is. Only the files and their kinds change the result.
+    const problemKey = JSON.stringify(listed.map(({ mod }) => [mod.fileName, mod.type]));
+    useEffect(() => {
+        let live = true;
+        Promise.all(listed.map(({ mod }) => call<ModDraft>('refreshMod', mod).catch(() => null))).then(checked => {
+            if (!live) return;
+            const next: Record<string, string> = {};
+            checked.forEach((row, i) => {
+                if (row) next[listed[i].mod.fileName] = row.problem;
+            });
+            setProblems(next);
+        });
+        return () => {
+            live = false;
+        };
+        // The check reads the files the key names, so the rest of the list isn't needed.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [problemKey]);
+
     return (
         <div className="pane mods flex min-w-0 flex-1 flex-col gap-2.5 overflow-auto" id="mods-pane">
             <h2 className="m-0 text-sm">Mods</h2>
@@ -104,7 +126,7 @@ export function ModsPane({ draft, update }: { draft: AccountDraft; update: (patc
                             onChange={e => replaceMod(mod, { ...mod, active: e.target.checked })}
                         />
                         <div>
-                            <div className={mod.problem ? 'problem opacity-55' : undefined}>
+                            <div className={problemOf(mod) ? 'problem opacity-55' : undefined}>
                                 <div>{`${fileName(mod.fileName)}  [${mod.type === DLL ? 'DLL' : 'Texmod'}]`}</div>
                                 {auto && <div className="note">Added because a texmod is active</div>}
                                 {!auto && lockedOn(mod) && <div className="note">Needed while a texmod is active</div>}
@@ -119,7 +141,7 @@ export function ModsPane({ draft, update }: { draft: AccountDraft; update: (patc
                                     <div className="note">{`Update available: ${updates[mod.fileName].tag}`}</div>
                                 )}
                             </div>
-                            {mod.problem && <div className="note error">{mod.problem}</div>}
+                            {problemOf(mod) && <div className="note error">{problemOf(mod)}</div>}
                         </div>
                         <div>
                             {mod.canResolve && (

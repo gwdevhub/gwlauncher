@@ -267,8 +267,6 @@ export function AccountListWindow() {
     }
 
     const hasEntries = entries.length > 0;
-    const line = warning ?? status;
-
     return (
         <section className="view list relative flex h-full flex-col overflow-hidden" onContextMenu={e => openMenu(e, null)}>
             {settings?.keepInSystemTray && !chrome.titleBar && <div className="tray-top h-2.5 bg-divider" hidden={!hasEntries} />}
@@ -310,7 +308,6 @@ export function AccountListWindow() {
                     </div>
                 </div>
             )}
-            <p id="status" className="status min-h-[1.4em] px-1.5 py-1 text-xs text-muted">{line}</p>
             <Footer version={app.version} update={app.update} />
         </section>
     );

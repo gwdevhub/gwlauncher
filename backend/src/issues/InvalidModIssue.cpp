@@ -18,6 +18,7 @@ public:
 
     int severity() const override { return kBlocking; }
     std::string message() const override { return name_ + " isn't a 32-bit Windows DLL."; }
+    void describe(Json& json) const override { json["canEditAccount"] = true; }
 
 private:
     std::string name_;

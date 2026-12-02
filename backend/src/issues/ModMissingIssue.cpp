@@ -1,4 +1,5 @@
-// An active mod's file isn't where the account says. It's a warning: the account still launches without it.
+// An active mod's file isn't where the account says. It blocks the launch, since the game would run without the mod. The fix is to
+// amend the account, so the issue offers to edit it.
 
 #include <filesystem>
 
@@ -16,8 +17,9 @@ class ModMissingIssue : public Issue {
 public:
     explicit ModMissingIssue(std::string fileName) : name_(pathToUtf8(pathFromUtf8(fileName).filename())) {}
 
-    int severity() const override { return kWarning; }
+    int severity() const override { return kBlocking; }
     std::string message() const override { return name_ + " was not found."; }
+    void describe(Json& json) const override { json["canEditAccount"] = true; }
 
 private:
     std::string name_;
