@@ -155,7 +155,7 @@ Json AppState::unlock(const std::string& password, bool remember) {
         accountsError.clear();
         return nullptr;
     } catch (const std::exception& error) {
-        return std::string("Could not read Accounts.json: ") + error.what();
+        return std::string("Could not unlock Accounts.json: ") + error.what();
     }
 }
 
@@ -172,14 +172,17 @@ Json AppState::setMasterPassword(const std::string& password) {
     }
     accountsPassword = next;
     // A remembered password follows the change, so the next start still opens without asking.
-    if (gwl::rememberedPassword()) {
-        if (next) {
-            gwl::rememberPassword(*next);
-        } else {
+    try {
+        if (!gwl::rememberedPassword()) return nullptr;
+        if (!next) {
             gwl::forgetPassword();
+            return nullptr;
         }
+        gwl::rememberPassword(*next);
+        return nullptr;
+    } catch (const std::exception& error) {
+        return std::string("Master password changed, but updating the remembered password failed: ") + error.what();
     }
-    return nullptr;
 }
 
 void AppState::saveSettings() {

@@ -1,12 +1,12 @@
 #include "Curl.h"
 
-#include <atomic>
+#include <charconv>
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
-#include <fstream>
 #include <mutex>
 #include <sstream>
+#include <stdexcept>
 
 #include "Messages.h"
 #include "Process.h"
@@ -18,6 +18,11 @@ namespace gwl {
 namespace fs = std::filesystem;
 
 namespace {
+
+[[noreturn]] void failRequest(const CurlRequest& request, const std::string& reason) {
+    const auto context = request.errorContext.empty() ? std::string() : request.errorContext + "\n";
+    throw std::runtime_error(context + "Request to " + request.url + " failed: " + reason);
+}
 
 // A kept response: its body, when it was fetched, and the validators the server sent with it.
 struct CachedEntry {
@@ -40,7 +45,6 @@ std::mutex cacheMutex;
 // Read from the file once, then kept in memory.
 Json responseCache;
 bool responseCacheLoaded = false;
-std::atomic<std::uint64_t> tempCounter{0};
 
 fs::path responseCachePath() {
     return fs::temp_directory_path() / "gwl-curl-cache.json";
@@ -99,9 +103,9 @@ std::optional<CachedEntry> entryFor(const std::string& key) {
 
 // Stores the entry under the key with its lifetime, drops the entries that have expired, and writes the cache. An entry with a
 // validator is kept after it expires, so it can still be revalidated. The caller holds cacheMutex.
-void keepEntry(const std::string& key, const CachedEntry& entry, std::int64_t lifetime) {
+void keepEntry(const std::string& key, const CachedEntry& entry, const CurlRequest& request) {
     loadResponseCache();
-    Json json{{"fetched", entry.fetched}, {"body", entry.body}, {"lifetime", lifetime}};
+    Json json{{"fetched", entry.fetched}, {"body", entry.body}, {"lifetime", request.cacheFor.count()}};
     if (!entry.etag.empty()) {
         json["etag"] = entry.etag;
     }
@@ -117,8 +121,10 @@ void keepEntry(const std::string& key, const CachedEntry& entry, std::int64_t li
             it = responseCache.erase(it);
         }
     }
-    std::ofstream out(responseCachePath(), std::ios::binary | std::ios::trunc);
-    out << responseCache.dump();
+    const auto path = responseCachePath();
+    if (!tryWriteFileBytes(path, bytesOf(responseCache.dump()))) {
+        failRequest(request, "could not write or size-verify the curl response cache at " + pathToUtf8(path));
+    }
 }
 
 Response parseHeaders(const std::string& text) {
@@ -156,7 +162,7 @@ Response parseHeaders(const std::string& text) {
 
 }  // namespace
 
-std::optional<std::string> curlFetch(const CurlRequest& request) {
+std::string curlFetch(const CurlRequest& request) {
     // Only a text response to a request with a cache time is kept. A download to a file is never kept.
     const std::int64_t lifetime = request.cacheFor.count();
     const bool cached = lifetime > 0 && !request.output;
@@ -171,9 +177,6 @@ std::optional<std::string> curlFetch(const CurlRequest& request) {
         }
     }
 
-    const std::string id = std::to_string(tempCounter++);
-    const fs::path dest = request.output ? *request.output : fs::temp_directory_path() / ("gwl-curl-" + id + ".tmp");
-    const fs::path headers = fs::temp_directory_path() / ("gwl-curl-" + id + ".headers");
     std::vector<std::string> argv{"curl", "-sfL"};
     argv.insert(argv.end(), request.options.begin(), request.options.end());
     if (cached) {
@@ -184,33 +187,40 @@ std::optional<std::string> curlFetch(const CurlRequest& request) {
         if (stored && !stored->lastModified.empty()) {
             argv.insert(argv.end(), {"-H", "If-Modified-Since: " + stored->lastModified});
         }
-        argv.insert(argv.end(), {"-D", pathToUtf8(headers)});
     }
-    argv.insert(argv.end(), {"-o", pathToUtf8(dest), request.url});
-    const int exitCode = runProgram(argv);
-    const Response response = cached ? parseHeaders(textOf(readFileBytes(headers).value_or(Bytes()))) : Response{};
-    std::error_code error;
-    fs::remove(headers, error);
+    argv.insert(argv.end(), {"-D", "-", "-w", "\n%{size_header}", request.url});
+    std::string output;
+    const int exitCode = runProgram(argv, &output);
+    if (exitCode < 0) failRequest(request, "could not start curl or read its output");
+    const auto footer = output.rfind('\n');
+    if (footer == std::string::npos) failRequest(request, "curl returned no response metadata (exit code " + std::to_string(exitCode) + ")");
+    std::size_t headerSize = 0;
+    const auto parsed = std::from_chars(output.data() + footer + 1, output.data() + output.size(), headerSize);
+    if (parsed.ec != std::errc{} || parsed.ptr != output.data() + output.size() || headerSize > footer) {
+        failRequest(request, "curl returned invalid header-size metadata (exit code " + std::to_string(exitCode) + ")");
+    }
+    const Response response = parseHeaders(output.substr(0, headerSize));
     if (exitCode != 0) {
-        fs::remove(dest, error);
-        return std::nullopt;
+        const auto status = response.status ? ", HTTP status " + std::to_string(response.status) : std::string();
+        failRequest(request, "curl exited with code " + std::to_string(exitCode) + status);
     }
+    const std::string body = output.substr(headerSize, footer - headerSize);
     if (request.output) {
+        if (!tryWriteFileBytes(*request.output, bytesOf(body))) {
+            failRequest(request, "could not write or size-verify the download at " + pathToUtf8(*request.output));
+        }
         return std::string();
     }
-
-    const std::string body = textOf(readFileBytes(dest).value_or(Bytes()));
-    fs::remove(dest, error);
     if (cached && response.status == 304 && stored) {
         std::lock_guard<std::mutex> lock(cacheMutex);
         stored->fetched = nowSeconds();
-        keepEntry(key, *stored, lifetime);
+        keepEntry(key, *stored, request);
         return stored->body;
     }
     if (cached && (!request.valid || request.valid(body))) {
         const CachedEntry entry{body, nowSeconds(), response.etag, response.lastModified};
         std::lock_guard<std::mutex> lock(cacheMutex);
-        keepEntry(key, entry, lifetime);
+        keepEntry(key, entry, request);
     }
     return body;
 }

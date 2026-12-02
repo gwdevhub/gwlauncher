@@ -45,7 +45,7 @@ export function read<T = any>(method: string, ...args: unknown[]): Promise<T> {
 
 export function reportFrontendError(error: unknown, context = 'The launcher interface failed'): string {
     const message = `${context}: ${String(error)}`;
-    call('frontendError', message).catch(() => undefined);
+    call('message', 'GW Launcher', message).catch(() => undefined);
     return message;
 }
 

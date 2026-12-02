@@ -27,30 +27,17 @@ std::optional<std::string> readText(const fs::path& path) {
     return std::string((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
 }
 
-// Returns the failure text, or nothing once the file reads back as written. The stream is closed before its state is checked, since
-// buffered bytes are only written on close.
-std::optional<std::string> writeVerified(const fs::path& path, const std::string& text) {
-    std::string reason;
+// Transient scanner locks are retried; writing and size verification belong to the shared writer.
+std::optional<std::string> writeWithRetry(const fs::path& path, const std::string& text) {
     for (int attempt = 0; attempt < kWriteAttempts; ++attempt) {
         if (attempt > 0) {
             std::this_thread::sleep_for(kRetryDelay);
         }
-        {
-            std::ofstream file(path, std::ios::binary | std::ios::trunc);
-            file << text;
-            file.close();
-            if (!file) {
-                reason = "the write failed";
-                continue;
-            }
-        }
-        const auto readBack = readText(path);
-        if (readBack && *readBack == text) {
+        if (tryWriteFileBytes(path, bytesOf(text))) {
             return std::nullopt;
         }
-        reason = "the file doesn't read back as written";
     }
-    return "Couldn't write " + pathToUtf8(path) + ": " + reason +
+    return "Couldn't write and size-verify " + pathToUtf8(path) +
            ". Antivirus may have blocked or quarantined it; check its quarantine or add an exclusion for the Guild Wars and gMod folders.";
 }
 
@@ -83,7 +70,7 @@ std::unique_ptr<ModlistGuard> ModlistGuard::prepare(const std::vector<fs::path>&
 
     // Built before any write, so a failure partway through still puts the lists back when the guard unwinds.
     auto guard = std::unique_ptr<ModlistGuard>(new ModlistGuard(gmodFile, gmodOriginal, std::nullopt));
-    if (const auto failure = writeVerified(gmodFile, list)) {
+    if (const auto failure = writeWithRetry(gmodFile, list)) {
         throw std::runtime_error(*failure);
     }
 
@@ -94,7 +81,7 @@ std::unique_ptr<ModlistGuard> ModlistGuard::prepare(const std::vector<fs::path>&
         }
         // Saved before blanking, so the guard restores it even if the blank fails part way.
         guard->gameFile_ = std::make_pair(gameFile, *original);
-        if (const auto failure = writeVerified(gameFile, "")) {
+        if (const auto failure = writeWithRetry(gameFile, "")) {
             throw std::runtime_error(*failure);
         }
     }
@@ -120,10 +107,10 @@ std::optional<std::string> ModlistGuard::restore() {
     std::optional<std::string> failure;
     std::error_code error;
     if (fs::exists(gmodFile_, error)) {
-        failure = writeVerified(gmodFile_, gmodOriginal_.value_or(""));
+        failure = writeWithRetry(gmodFile_, gmodOriginal_.value_or(""));
     }
     if (gameFile_) {
-        if (const auto gameFailure = writeVerified(gameFile_->first, gameFile_->second)) {
+        if (const auto gameFailure = writeWithRetry(gameFile_->first, gameFile_->second)) {
             failure = failure ? *failure + "\n" + *gameFailure : gameFailure;
         }
     }

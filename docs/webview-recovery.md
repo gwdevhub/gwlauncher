@@ -16,12 +16,27 @@ Tracking issue: https://github.com/gwdevhub/gwlauncher/issues/264
 - Account replies use fallback icons immediately; on-demand path icons are a separate feature PR.
 - Unexpected worker/COM callback exceptions and UI dispatch failures produce native errors. Fatal internal errors require restarting rather than leaving an incomplete operation silently pending.
 
+## File writes and WebView2
+
+- Launcher file output uses `writeFile` in `utils/Files.cpp`: write, close, compare the size on disk with the expected content size. `writeFileBytes` and `copyFile` use that same implementation; streamed WOF output supplies its uncompressed size. Modlist retries call the shared writer too.
+- WebView2 loader extraction and diagnostics belong to the WebViewWindow submodule. The launcher has no separate runtime preflight or DLL writer. The submodule closes and size-verifies the extracted DLL before replacement, preserves Windows errors/HRESULTs, and distinguishes discovery from initialization failures.
+- Normal Evergreen discovery needs no environment variable. The official loader already searches machine-wide and current-user installations; stale overrides should be corrected rather than bypassed with a second runtime search.
+
 ## Windows verification matrix
 
 Run these against a separately requested Windows build. Fault injection requires a debugger or a local instrumented build; do not introduce faults into a user's live account file. Use a disposable copy of the configuration.
 
 | Fault / action | Expected result |
 | --- | --- |
+| Write empty, binary, and streamed files; simulate close failure, truncation, or quarantine | The shared writer succeeds only after close and an on-disk size equal to the expected content size |
+| Start with a missing or different loader DLL in a writable launcher folder | The submodule closes and size-verifies the staged DLL before loading; the next normal start does not rewrite it |
+| Deny staged writes, hold the old loader open, or truncate/quarantine the staged DLL | The submodule reports the failed write/size-verification/replacement with its path |
+| Make Windows reject the loader or simulate a missing export | Windows load error code/description or the missing export's name; advice refers to the launcher DLL rather than an absent runtime |
+| Return an unexpected version-query failure, success with null/empty version, or failure with an allocated string | The submodule reports the failed query or missing version without claiming WebView2 is absent; returned strings are released |
+| Set a stale browser-folder override | Discovery error includes the override and HRESULT; no silent runtime-selection fallback or configuration changes |
+| No runtime available to the current user, including runtime installed only for another account | Instructions explain per-user/all-user installation and that opening the download link is not installation; the startup watchdog pauses while the prompt is open |
+| Put a file at the profile-directory path, or deny directory creation | Error names the profile path and filesystem failure |
+| Return access-denied, disk-full, invalid-state, or unsupported-path HRESULTs during environment/controller creation | The submodule preserves the operation and HRESULT and supplies specific advice to the launcher's existing Retry/Cancel dialog |
 | Block loader initialization or initial settings/account-file reading before the UI pump starts | Independent watchdog displays the startup stage after 30 seconds; acknowledging the native diagnostic exits the blocked launcher |
 | Reject the first `accounts` reply; allow the next poll to succeed | Visible error followed by populated rows, regardless of account count |
 | Delay `accounts` past 15 seconds or drop its reply | Read timeout and Retry, never the successful-empty UI |

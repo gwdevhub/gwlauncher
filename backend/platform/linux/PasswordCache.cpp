@@ -1,16 +1,16 @@
 #include "PasswordCache.h"
 
-#include <fcntl.h>
-#include <sys/stat.h>
 #include <unistd.h>
 
 #include <algorithm>
 #include <array>
+#include <cerrno>
 #include <cstddef>
+#include <cstdlib>
 #include <filesystem>
-#include <fstream>
-#include <iterator>
+#include <stdexcept>
 #include <string>
+#include <system_error>
 
 #include "utils/Files.h"
 #include "utils/Strings.h"
@@ -40,15 +40,25 @@ std::optional<PasswordHash> rememberedPassword() {
 }
 
 void rememberPassword(const PasswordHash& password) {
-    // Created owner-only, so no one else can read the hash while it's written.
-    const int fd = open(kRememberedFile, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    // Stage in an owner-only sibling so a failed update leaves the previous cache untouched.
+    std::string staged = std::string(kRememberedFile) + ".XXXXXX";
+    const int fd = mkstemp(staged.data());
     if (fd < 0) {
-        return;
+        throw std::system_error(errno, std::generic_category(), "Could not create a temporary remembered-password file");
     }
-    fchmod(fd, 0600);
+    struct Cleanup {
+        std::string path;
+        ~Cleanup() {
+            std::error_code ignored;
+            std::filesystem::remove(path, ignored);
+        }
+    } cleanup{staged};
+    if (close(fd) != 0) {
+        throw std::system_error(errno, std::generic_category(), "Could not close the temporary remembered-password file");
+    }
     const std::string text = base64Encode(Bytes(password.begin(), password.end()));
-    [[maybe_unused]] const ssize_t written = write(fd, text.data(), text.size());
-    close(fd);
+    writeFileBytes(staged, bytesOf(text));
+    std::filesystem::rename(staged, kRememberedFile);
 }
 
 void forgetPassword() {

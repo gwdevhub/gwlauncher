@@ -150,9 +150,7 @@ void Settings::save(const std::string& path) const {
         }
         crlf += c;
     }
-    if (!writeFileBytes(pathFromUtf8(path), bytesOf(crlf))) {
-        throw std::runtime_error("Settings.json couldn't be written.");
-    }
+    writeFileBytes(pathFromUtf8(path), bytesOf(crlf));
 }
 
 

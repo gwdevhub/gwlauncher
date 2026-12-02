@@ -3,6 +3,7 @@
 #include <atomic>
 #include <cstdint>
 #include <filesystem>
+#include <stdexcept>
 #include <system_error>
 #include <thread>
 
@@ -10,6 +11,7 @@
 #include "DataUrl.h"
 #include "Launch.h"
 #include "WebViewWindow.h"
+#include "utils/Errors.h"
 #include "utils/Files.h"
 #include "utils/Images.h"
 
@@ -60,20 +62,24 @@ void fetchSteamIcon(const std::function<void()>& done) {
         fs::path temp = target;
         temp += ".download";
         std::error_code error;
-        fs::create_directories(target.parent_path(), error);
-        // -m bounds the wait, so an offline start doesn't hold the launcher up.
-        CurlRequest request;
-        request.url = kFavicon;
-        request.options = {"-m", "15"};
-        request.output = temp;
-        const bool downloaded = curlFetch(request).has_value();
-        const auto bytes = downloaded ? readFileBytes(temp) : std::nullopt;
-        // The file must decode as an icon, so an error page is never kept as the icon.
-        if (!bytes || !iconUrl(*bytes) || !writeFileBytes(target, *bytes)) {
-            fs::remove(temp, error);
+        const auto failure = captureError([&] {
+            fs::create_directories(target.parent_path());
+            // -m bounds the wait, so an offline start doesn't hold the launcher up.
+            CurlRequest request;
+            request.url = kFavicon;
+            request.options = {"-m", "15"};
+            request.output = temp;
+            curlFetch(request);
+            const auto bytes = readFileBytes(temp);
+            if (!bytes) throw std::runtime_error("Could not read the downloaded icon: " + pathToUtf8(temp));
+            if (!iconUrl(*bytes)) throw std::runtime_error("The downloaded file isn't a valid icon: " + pathToUtf8(temp));
+            writeFileBytes(target, *bytes);
+        }, "Could not update the Steam icon: ");
+        fs::remove(temp, error);
+        if (!failure.empty()) {
+            runOnUiThread([failure] { showError(failure); });
             return;
         }
-        fs::remove(temp, error);
         runOnUiThread(done);
     }).detach();
 }

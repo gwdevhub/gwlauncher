@@ -69,29 +69,38 @@ fs::path launcherFolder() {
 
 void createShortcut(const fs::path& file, const fs::path& target, const std::string& arguments, const std::string& description,
                     const std::string&) {
-    // COM is initialised on this thread for the call, and released after it when this call started it.
-    const HRESULT initialized = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-    IShellLinkW* link = nullptr;
-    HRESULT result = CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_IShellLinkW, reinterpret_cast<void**>(&link));
-    if (SUCCEEDED(result)) {
-        link->SetPath(target.wstring().c_str());
-        link->SetArguments(toWide(arguments).c_str());
-        link->SetWorkingDirectory(target.parent_path().wstring().c_str());
-        link->SetDescription(toWide(description).c_str());
-        IPersistFile* persist = nullptr;
-        result = link->QueryInterface(IID_IPersistFile, reinterpret_cast<void**>(&persist));
-        if (SUCCEEDED(result)) {
-            result = persist->Save(file.wstring().c_str(), TRUE);
-            persist->Release();
+    struct Resources {
+        HRESULT initialized = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+        IShellLinkW* link = nullptr;
+        IPersistStream* persist = nullptr;
+        IStream* stream = nullptr;
+        ~Resources() {
+            if (stream) stream->Release();
+            if (persist) persist->Release();
+            if (link) link->Release();
+            if (SUCCEEDED(initialized)) CoUninitialize();
         }
-        link->Release();
-    }
-    if (SUCCEEDED(initialized)) {
-        CoUninitialize();
-    }
-    if (FAILED(result)) {
+    } resources;
+    const auto check = [&file](HRESULT result) {
+        if (SUCCEEDED(result)) return;
         throw std::runtime_error("Could not write the shortcut: " + pathToUtf8(file));
-    }
+    };
+
+    check(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_IShellLinkW, reinterpret_cast<void**>(&resources.link)));
+    check(resources.link->SetPath(target.wstring().c_str()));
+    check(resources.link->SetArguments(toWide(arguments).c_str()));
+    check(resources.link->SetWorkingDirectory(target.parent_path().wstring().c_str()));
+    check(resources.link->SetDescription(toWide(description).c_str()));
+    check(resources.link->QueryInterface(IID_IPersistStream, reinterpret_cast<void**>(&resources.persist)));
+    check(CreateStreamOnHGlobal(nullptr, TRUE, &resources.stream));
+    check(resources.persist->Save(resources.stream, TRUE));
+    STATSTG stat{};
+    check(resources.stream->Stat(&stat, STATFLAG_NONAME));
+    check(resources.stream->Seek({}, STREAM_SEEK_SET, nullptr));
+    Bytes bytes(static_cast<std::size_t>(stat.cbSize.QuadPart));
+    ULONG read = 0;
+    check(resources.stream->Read(bytes.data(), static_cast<ULONG>(bytes.size()), &read));
+    if (read != bytes.size() || !tryWriteFileBytes(file, bytes)) check(E_FAIL);
 }
 
 }  // namespace gwl

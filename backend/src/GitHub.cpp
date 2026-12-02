@@ -20,18 +20,16 @@ bool isReleaseList(const std::string& body) {
 
 }  // namespace
 
-Json fetchReleases(const std::string& url, const std::string& unreachable) {
+Json fetchReleases(const std::string& url, const std::string& context) {
     CurlRequest request;
     request.url = url;
+    request.errorContext = context;
     request.options = {"-H", "User-Agent: GWLauncher", "-H", "Accept: application/vnd.github+json"};
     request.valid = isReleaseList;
     const auto body = curlFetch(request);
-    if (!body) {
-        throw std::runtime_error(unreachable);
-    }
-    const Json releases = Json::parse(*body, nullptr, false);
+    const Json releases = Json::parse(body, nullptr, false);
     if (releases.is_discarded() || !releases.is_array()) {
-        throw std::runtime_error("GitHub sent a reply that wasn't a release list.");
+        throw std::runtime_error(context + "\nGitHub's reply from " + url + " wasn't a release list.");
     }
     return releases;
 }
@@ -63,10 +61,9 @@ std::optional<ReleaseAsset> assetNamed(const Json& release, const std::string& n
 void downloadFile(const std::string& url, const fs::path& dest, const std::string& failure) {
     CurlRequest request;
     request.url = url;
+    request.errorContext = failure;
     request.output = dest;
-    if (!curlFetch(request)) {
-        throw std::runtime_error(failure);
-    }
+    curlFetch(request);
 }
 
 bool fileMatchesDigest(const fs::path& file, const std::string& digest) {

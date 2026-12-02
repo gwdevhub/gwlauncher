@@ -11,6 +11,7 @@
 namespace gwl {
 
 std::optional<PasswordHash> rememberedPassword();
+// Throws on failure; a failed update does not delete the previous cached value.
 void rememberPassword(const PasswordHash& password);
 void forgetPassword();
 

@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "Process.h"
+#include "utils/Files.h"
 
 namespace gwl {
 
@@ -46,15 +47,6 @@ const ClipboardApi* clipboardApi() {
         return loaded;
     }();
     return api.clipboardGet ? &api : nullptr;
-}
-
-// Writes the file's bytes, replacing it.
-void writeFile(const fs::path& file, const std::string& bytes, const std::string& what) {
-    std::ofstream out(file, std::ios::binary | std::ios::trunc);
-    out << bytes;
-    if (!out) {
-        throw std::runtime_error("Could not write the " + what + ": " + file.string());
-    }
 }
 
 // The desktop folder from the XDG user dirs, which may be localised, else ~/Desktop.
@@ -137,7 +129,7 @@ fs::path launcherFolder() {
 void createShortcut(const fs::path& file, const fs::path& target, const std::string& arguments, const std::string& description,
                     const std::string& iconPng) {
     const fs::path iconFile = fs::current_path() / kIconFile;
-    writeFile(iconFile, iconPng, "shortcut icon");
+    writeFileBytes(iconFile, bytesOf(iconPng));
 
     const std::string name = file.stem().string();
     std::string exec = execQuote(target.string()) + " " + arguments;
@@ -145,7 +137,7 @@ void createShortcut(const fs::path& file, const fs::path& target, const std::str
         exec.insert(at, "%");
     }
     const fs::path entry = file.parent_path() / (name + ".desktop");
-    writeFile(entry, desktopEntry(name, description, exec, iconFile.string(), target.parent_path().string()), "shortcut");
+    writeFileBytes(entry, bytesOf(desktopEntry(name, description, exec, iconFile.string(), target.parent_path().string())));
     fs::permissions(entry, fs::perms::owner_all | fs::perms::group_read | fs::perms::group_exec | fs::perms::others_read |
                                fs::perms::others_exec);
 

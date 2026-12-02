@@ -2,7 +2,6 @@
 #include "utils/Files.h"
 #include "utils/Strings.h"
 
-#include <fstream>
 #include <stdexcept>
 #include <system_error>
 #include <utility>
@@ -55,11 +54,7 @@ void writeSteamAppId(const Account& account) {
     if (!path) {
         throw std::runtime_error("the game path has no folder");
     }
-    std::ofstream file(*path, std::ios::binary | std::ios::trunc);
-    file << kSteamAppId;
-    if (!file) {
-        throw std::runtime_error("steam_appid.txt couldn't be written to " + pathToUtf8(*path));
-    }
+    writeFileBytes(*path, bytesOf(kSteamAppId));
 }
 
 void removeSteamAppId(const Account& account) {

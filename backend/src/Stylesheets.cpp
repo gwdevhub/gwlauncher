@@ -16,7 +16,7 @@ std::string overrideCss(const std::filesystem::path& dir, const std::string& ove
     const std::filesystem::path path = dir / kOverrideFile;
     std::error_code ignored;
     if (!std::filesystem::exists(path, ignored)) {
-        writeFileBytes(path, bytesOf(overrideTemplate));
+        tryWriteFileBytes(path, bytesOf(overrideTemplate));
     }
     const auto bytes = readFileBytes(path);
     if (!bytes) {

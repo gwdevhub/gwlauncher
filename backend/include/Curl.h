@@ -14,6 +14,8 @@ namespace gwl {
 
 struct CurlRequest {
     std::string url;
+    // The caller's operation, included in request and cache errors.
+    std::string errorContext;
     // Extra curl options, such as headers or a timeout. curl always runs with -sfL, so an HTTP error counts as a failure.
     std::vector<std::string> options;
     // When set, the body is written to this file and the request returns an empty string. Such a response is never kept.
@@ -24,7 +26,7 @@ struct CurlRequest {
     std::function<bool(const std::string&)> valid;
 };
 
-// Runs curl for the request. Returns the body, or nothing when curl fails. A failed request removes its output file.
-std::optional<std::string> curlFetch(const CurlRequest& request);
+// Returns the body; failures throw with the request URL and the failed operation.
+std::string curlFetch(const CurlRequest& request);
 
 }  // namespace gwl
