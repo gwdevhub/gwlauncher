@@ -54,9 +54,7 @@ void writeSteamAppId(const Account& account) {
     if (!path) {
         throw std::runtime_error("the game path has no folder");
     }
-    if (!writeFileBytes(*path, bytesOf(kSteamAppId))) {
-        throw std::runtime_error("steam_appid.txt couldn't be written to " + pathToUtf8(*path));
-    }
+    writeFileBytes(*path, bytesOf(kSteamAppId));
 }
 
 void removeSteamAppId(const Account& account) {

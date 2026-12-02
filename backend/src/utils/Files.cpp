@@ -3,6 +3,7 @@
 #include <chrono>
 #include <fstream>
 #include <iterator>
+#include <stdexcept>
 #include <system_error>
 
 namespace gwl {
@@ -34,24 +35,32 @@ bool writeFile(const std::filesystem::path& path, std::uintmax_t size, const std
     return written && file && !error && actual == size;
 }
 
-bool writeFileBytes(const std::filesystem::path& path, const Bytes& bytes) {
+bool tryWriteFileBytes(const std::filesystem::path& path, const Bytes& bytes) {
     return writeFile(path, bytes.size(), [&bytes](std::ostream& file) {
         file.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
         return static_cast<bool>(file);
     });
 }
 
-bool copyFile(const std::filesystem::path& source, const std::filesystem::path& target) {
+void writeFileBytes(const std::filesystem::path& path, const Bytes& bytes) {
+    if (!tryWriteFileBytes(path, bytes)) {
+        throw std::runtime_error("Could not write and size-verify " + pathToUtf8(path));
+    }
+}
+
+void copyFile(const std::filesystem::path& source, const std::filesystem::path& target) {
     std::error_code error;
-    if (std::filesystem::equivalent(source, target, error)) return true;
+    if (std::filesystem::equivalent(source, target, error)) return;
     error.clear();
     const auto size = std::filesystem::file_size(source, error);
     std::ifstream input(source, std::ios::binary);
-    if (error || !input) return false;
-    return writeFile(target, size, [&input, size](std::ostream& file) {
+    const bool copied = !error && input && writeFile(target, size, [&input, size](std::ostream& file) {
         if (size) file << input.rdbuf();
         return !input.bad() && file;
     });
+    if (!copied) {
+        throw std::runtime_error("Could not copy " + pathToUtf8(source) + " to " + pathToUtf8(target));
+    }
 }
 
 bool isWritableFolder(const std::filesystem::path& folder) {
@@ -65,7 +74,7 @@ bool isWritableFolder(const std::filesystem::path& folder) {
     }
     const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
     const std::filesystem::path probe = existing / (".gwl-write-test-" + std::to_string(stamp));
-    const bool written = writeFileBytes(probe, bytesOf("x"));
+    const bool written = tryWriteFileBytes(probe, bytesOf("x"));
     std::filesystem::remove(probe, error);
     return written;
 }

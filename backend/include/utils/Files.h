@@ -23,9 +23,11 @@ std::optional<Bytes> readFileBytes(const std::filesystem::path& path);
 // Closes the written file and verifies its size on disk before reporting success.
 bool writeFile(const std::filesystem::path& path, std::uintmax_t size, const std::function<bool(std::ostream&)>& write);
 
-bool writeFileBytes(const std::filesystem::path& path, const Bytes& bytes);
+// These throw when the file isn't on disk at its full size, naming the file. The try variant reports it instead.
+void writeFileBytes(const std::filesystem::path& path, const Bytes& bytes);
+bool tryWriteFileBytes(const std::filesystem::path& path, const Bytes& bytes);
 
-bool copyFile(const std::filesystem::path& source, const std::filesystem::path& target);
+void copyFile(const std::filesystem::path& source, const std::filesystem::path& target);
 
 // Whether a file can be created in the folder, by writing and removing a probe file. A folder that doesn't exist yet is judged by the
 // nearest folder that does, since launching creates it.

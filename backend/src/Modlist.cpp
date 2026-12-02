@@ -33,7 +33,7 @@ std::optional<std::string> writeWithRetry(const fs::path& path, const std::strin
         if (attempt > 0) {
             std::this_thread::sleep_for(kRetryDelay);
         }
-        if (writeFileBytes(path, bytesOf(text))) {
+        if (tryWriteFileBytes(path, bytesOf(text))) {
             return std::nullopt;
         }
     }

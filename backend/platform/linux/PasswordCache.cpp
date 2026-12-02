@@ -57,9 +57,7 @@ void rememberPassword(const PasswordHash& password) {
         throw std::system_error(errno, std::generic_category(), "Could not close the temporary remembered-password file");
     }
     const std::string text = base64Encode(Bytes(password.begin(), password.end()));
-    if (!writeFileBytes(staged, bytesOf(text))) {
-        throw std::runtime_error("Could not write and size-verify the remembered password");
-    }
+    writeFileBytes(staged, bytesOf(text));
     std::filesystem::rename(staged, kRememberedFile);
 }
 

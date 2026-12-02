@@ -100,7 +100,7 @@ void createShortcut(const fs::path& file, const fs::path& target, const std::str
     Bytes bytes(static_cast<std::size_t>(stat.cbSize.QuadPart));
     ULONG read = 0;
     check(resources.stream->Read(bytes.data(), static_cast<ULONG>(bytes.size()), &read));
-    if (read != bytes.size() || !writeFileBytes(file, bytes)) check(E_FAIL);
+    if (read != bytes.size() || !tryWriteFileBytes(file, bytes)) check(E_FAIL);
 }
 
 }  // namespace gwl

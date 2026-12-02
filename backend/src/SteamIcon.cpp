@@ -73,7 +73,7 @@ void fetchSteamIcon(const std::function<void()>& done) {
             const auto bytes = readFileBytes(temp);
             if (!bytes) throw std::runtime_error("Could not read the downloaded icon: " + pathToUtf8(temp));
             if (!iconUrl(*bytes)) throw std::runtime_error("The downloaded file isn't a valid icon: " + pathToUtf8(temp));
-            if (!writeFileBytes(target, *bytes)) throw std::runtime_error("Could not write or size-verify the icon: " + pathToUtf8(target));
+            writeFileBytes(target, *bytes);
         }, "Could not update the Steam icon: ");
         fs::remove(temp, error);
         if (!failure.empty()) {

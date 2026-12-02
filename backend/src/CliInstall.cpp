@@ -49,9 +49,7 @@ fs::path installEmbeddedCli() {
 
     // It's written beside the copy and then moved over it, so a copy that's cut short is never run.
     const fs::path staged = folder / (std::string(kCliName) + ".new");
-    if (!writeFileBytes(staged, Bytes(bytes.first, bytes.first + bytes.second))) {
-        throw std::runtime_error("The command-line launcher couldn't be written to " + pathToUtf8(staged));
-    }
+    writeFileBytes(staged, Bytes(bytes.first, bytes.first + bytes.second));
     fs::rename(staged, target, error);
     if (error) {
         fs::remove(staged, error);

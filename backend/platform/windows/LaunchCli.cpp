@@ -96,9 +96,7 @@ void startGame(const Account& original, const std::string& dir, std::uint32_t ti
     const std::string name = "launch-account-" + std::to_string(GetCurrentProcessId()) + "-" + std::to_string(counter++) + ".json";
     const fs::path accountFile = folder / name;
     const fs::path errorFile = folder / (name + ".errors");
-    if (!writeFileBytes(accountFile, bytesOf(account.fileJson().dump()))) {
-        throw std::runtime_error("The launch file couldn't be written to " + pathToUtf8(accountFile));
-    }
+    writeFileBytes(accountFile, bytesOf(account.fileJson().dump()));
     struct Cleanup {
         fs::path accountFile;
         fs::path errorFile;
@@ -111,9 +109,7 @@ void startGame(const Account& original, const std::string& dir, std::uint32_t ti
 
     SECURITY_ATTRIBUTES inheritable{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
     // The game's output goes to a file, not the pipes, so the game can't keep the pipes open after the launcher is done with them.
-    if (!writeFileBytes(errorFile, {})) {
-        throw std::runtime_error("The launch's error file couldn't be made.");
-    }
+    writeFileBytes(errorFile, {});
     Handle errors(CreateFileW(errorFile.c_str(), GENERIC_WRITE, FILE_SHARE_READ, &inheritable, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr));
     if (errors.get() == INVALID_HANDLE_VALUE) {
         throw std::runtime_error("The launch's error file couldn't be made.");

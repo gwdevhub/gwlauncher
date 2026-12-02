@@ -71,9 +71,7 @@ fs::path installGw(const fs::path& folder, const GwReport& report, const std::at
         download.compressed, download.decompressedSize,
         [&](double fraction) { report("Decompressing downloaded executable", fraction); }, cancel);
 
-    if (!writeFileBytes(exe, data)) {
-        throw std::runtime_error("Could not write " + pathToUtf8(exe));
-    }
+    writeFileBytes(exe, data);
     report("Decompressed downloaded executable", 1.0);
     return exe;
 }
@@ -112,9 +110,7 @@ std::size_t updateGwClients(const std::vector<fs::path>& paths, const GwReport& 
     std::size_t done = 0;
     for (const fs::path& path : stale) {
         report("Copying Gw.exe to client paths", static_cast<double>(done) / total);
-        if (!copyFile(source, path)) {
-            throw std::runtime_error("Could not copy Gw.exe to " + pathToUtf8(path));
-        }
+        copyFile(source, path);
         done += 1;
     }
     report("Update completed", 1.0);

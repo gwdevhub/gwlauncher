@@ -296,9 +296,7 @@ void saveAccounts(const std::vector<Account>& accounts, const std::string& path,
         crlf += c;
     }
     const Bytes bytes = password ? encryptAccountsFile(crlf, *password) : Bytes(crlf.begin(), crlf.end());
-    if (!writeFileBytes(pathFromUtf8(path), bytes)) {
-        throw std::runtime_error("Accounts.json couldn't be written.");
-    }
+    writeFileBytes(pathFromUtf8(path), bytes);
 }
 
 Json failureJson(const std::vector<FieldError>& errors) {

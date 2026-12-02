@@ -122,7 +122,7 @@ void keepEntry(const std::string& key, const CachedEntry& entry, const CurlReque
         }
     }
     const auto path = responseCachePath();
-    if (!writeFileBytes(path, bytesOf(responseCache.dump()))) {
+    if (!tryWriteFileBytes(path, bytesOf(responseCache.dump()))) {
         failRequest(request, "could not write or size-verify the curl response cache at " + pathToUtf8(path));
     }
 }
@@ -206,7 +206,7 @@ std::string curlFetch(const CurlRequest& request) {
     }
     const std::string body = output.substr(headerSize, footer - headerSize);
     if (request.output) {
-        if (!writeFileBytes(*request.output, bytesOf(body))) {
+        if (!tryWriteFileBytes(*request.output, bytesOf(body))) {
             failRequest(request, "could not write or size-verify the download at " + pathToUtf8(*request.output));
         }
         return std::string();
