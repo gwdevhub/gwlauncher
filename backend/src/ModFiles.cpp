@@ -123,9 +123,28 @@ bool modFileExists(const std::string& fileName) {
     return fs::is_regular_file(*file, error) || wofProblem(*file).has_value();
 }
 
+// Why the mod can't load, or nothing when it can. The same rules the launch checks apply: a DLL must be a 32-bit Windows
+// DLL, and a texmod must be a .tpf or .zip. A shortcut is judged by the file it points at.
+std::string modProblem(const std::string& fileName, int type) {
+    const auto file = gameFilePath(fileName);
+    std::error_code error;
+    if (!file || !(fs::is_regular_file(*file, error) || wofProblem(*file).has_value())) {
+        return "File not found";
+    }
+    // A compacted file is there; the WOF issue reports it.
+    if (!fs::is_regular_file(*file, error)) {
+        return "";
+    }
+    if (type == static_cast<int>(ModType::Dll)) {
+        return isUsableDll(pathToUtf8(*file)) ? "" : "Not a 32-bit Windows DLL.";
+    }
+    const std::string extension = lowerExtension(*file);
+    return extension == ".tpf" || extension == ".zip" ? "" : "Not a .tpf or .zip texmod.";
+}
+
 Json refreshedMod(Json mod) {
-    const bool exists = mod.contains("fileName") && mod["fileName"].is_string() && modFileExists(mod["fileName"].get<std::string>());
-    mod["problem"] = exists ? "" : "File not found";
+    const bool named = mod.contains("fileName") && mod["fileName"].is_string();
+    mod["problem"] = named ? modProblem(mod["fileName"].get<std::string>(), mod.value("type", static_cast<int>(ModType::Texmod))) : "File not found";
     mod["canLocate"] = false;
     mod["canResolve"] = false;
     return mod;
