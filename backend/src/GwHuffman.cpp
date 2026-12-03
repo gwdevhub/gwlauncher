@@ -6,7 +6,7 @@
 #include <string>
 #include <utility>
 
-#include "GwNet.h"
+#include "Progress.h"
 
 namespace gwl {
 

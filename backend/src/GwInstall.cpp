@@ -1,13 +1,18 @@
 #include "GwInstall.h"
 
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
 #include <cstdint>
 #include <fstream>
 #include <iterator>
+#include <memory>
+#include <mutex>
 #include <set>
 #include <stdexcept>
+#include <string>
 #include <system_error>
 
-#include "GwHuffman.h"
 #include "GwNet.h"
 #include "GwPe.h"
 #include "utils/Files.h"
@@ -21,8 +26,8 @@ namespace {
 const char* const kExeName = "Gw.exe";
 
 // Whether the executable is the latest build, by the CRC ArenaNet sends for it. Any change to the bytes or the build changes it.
-bool matchesLatest(const std::vector<std::uint8_t>& data, const GwFileInfo& latest) {
-    return gwFileCrc(data, latest.fileId) == static_cast<std::uint32_t>(latest.crc);
+bool matchesLatest(const std::vector<std::uint8_t>& data, const gwnet::GwFileInfo& latest) {
+    return gwnet::gwFileCrc(data, latest.fileId) == static_cast<std::uint32_t>(latest.crc);
 }
 
 // The folder the download is kept in, beside the launcher's data.
@@ -30,13 +35,52 @@ fs::path downloadFolder() {
     return fs::current_path() / "GwTemp";
 }
 
-// Whether the path needs the latest Gw.exe copied to it: any file that isn't that build, or a path with nothing there.
-bool needsLatest(const fs::path& path, const GwFileInfo& latest) {
-    std::error_code error;
-    if (!fs::is_regular_file(path, error)) {
-        return true;
+// The state a job's callbacks share with the thread waiting for it.
+struct JobWait {
+    const GwReport* report = nullptr;
+    std::mutex mutex;
+    std::condition_variable ready;
+    bool finished = false;
+    gwnet::GwOutcome outcome = gwnet::GwOutcome::Current;
+    std::string error;
+};
+
+void reportJobProgress(void* context, std::size_t received, std::size_t total) {
+    const auto& wait = *static_cast<const JobWait*>(context);
+    (*wait.report)("Downloading executable", static_cast<double>(received) / static_cast<double>(total ? total : 1));
+}
+
+void finishJob(void* context, const gwnet::GwFileInfo&, gwnet::GwOutcome outcome, const std::string& error) {
+    auto& wait = *static_cast<JobWait*>(context);
+    // Notified under the lock, so the waiting thread can't return and destroy the condition variable while it is still being signalled.
+    std::lock_guard<std::mutex> lock(wait.mutex);
+    wait.outcome = outcome;
+    wait.error = error;
+    wait.finished = true;
+    wait.ready.notify_one();
+}
+
+// Runs a job for the latest Gw.exe at path on a pool worker and waits for it. Cancelling sets the job's flag, which stops it between chunks.
+gwnet::GwOutcome runLatestJob(const fs::path& path, gwnet::GwMode mode, const GwReport& report, const std::atomic<bool>& cancel) {
+    JobWait wait;
+    wait.report = &report;
+    auto jobCancel = std::make_shared<std::atomic<bool>>(false);
+    gwnet::downloadLatest(path, mode, reportJobProgress, finishJob, &wait, jobCancel);
+    std::unique_lock<std::mutex> lock(wait.mutex);
+    while (!wait.ready.wait_for(lock, std::chrono::milliseconds(100), [&] { return wait.finished; })) {
+        if (cancel.load()) {
+            jobCancel->store(true);
+        }
     }
-    return !matchesLatest(readFileBytes(path).value_or(Bytes()), latest);
+    if (!wait.error.empty()) {
+        throw std::runtime_error(wait.error);
+    }
+    return wait.outcome;
+}
+
+// Whether the path needs the latest Gw.exe copied to it, by a check-only job. A missing file or one that isn't that build needs it.
+bool needsLatest(const fs::path& path, const GwReport& report, const std::atomic<bool>& cancel) {
+    return runLatestJob(path, gwnet::GwMode::CheckOnly, report, cancel) == gwnet::GwOutcome::Outdated;
 }
 
 }  // namespace
@@ -48,35 +92,16 @@ fs::path installGw(const fs::path& folder, const GwReport& report, const std::at
         throw std::runtime_error("Could not create " + pathToUtf8(folder) + ": " + error.message());
     }
     const fs::path exe = folder / kExeName;
-    // One connection gives the latest details, and the download, when it's needed, goes over the same connection.
-    GwOpenDownload open = openLatestGw();
-    const GwFileInfo latest = open.info;
-
-    std::error_code exists;
-    if (fs::is_regular_file(exe, exists)) {
-        const std::vector<std::uint8_t> existing = readFileBytes(exe).value_or(Bytes());
-        if (matchesLatest(existing, latest)) {
-            report("Exe already downloaded", 1.0);
-            return exe;
-        }
+    // The job checks the file on its own connection and downloads only when it isn't the latest build.
+    if (runLatestJob(exe, gwnet::GwMode::Ensure, report, cancel) == gwnet::GwOutcome::Current) {
+        report("Exe already downloaded", 1.0);
+    } else {
+        report("Saved executable", 1.0);
     }
-
-    const GwDownload download = downloadOpened(open, cancel, [&](std::size_t received, std::size_t total) {
-        report("Downloading compressed executable", static_cast<double>(received) / static_cast<double>(total ? total : 1));
-    });
-    report("Downloaded compressed executable", 1.0);
-
-    report("Decompressing downloaded executable", 0.0);
-    const std::vector<std::uint8_t> data = decompressGw(
-        download.compressed, download.decompressedSize,
-        [&](double fraction) { report("Decompressing downloaded executable", fraction); }, cancel);
-
-    writeFileBytes(exe, data);
-    report("Decompressed downloaded executable", 1.0);
     return exe;
 }
 
-bool gwIsOutdated(const fs::path& path, const GwFileInfo& latest) {
+bool gwIsOutdated(const fs::path& path, const gwnet::GwFileInfo& latest) {
     std::error_code error;
     if (!fs::is_regular_file(path, error)) {
         return false;
@@ -91,12 +116,11 @@ std::size_t updateGwClients(const std::vector<fs::path>& paths, const GwReport& 
         return 0;
     }
     // The update is the time the latest version is wanted fresh, so the cached answer is dropped before it's asked for again.
-    clearCachedLatestGwInfo();
-    // The file info carries the latest CRC, so each path is checked before anything is downloaded.
-    const GwFileInfo latest = latestGwInfo();
+    gwnet::clearCachedLatestGwInfo();
+    // Each path is checked on its own connection, before anything is downloaded.
     std::vector<fs::path> stale;
     for (const fs::path& path : unique) {
-        if (needsLatest(path, latest)) {
+        if (needsLatest(path, report, cancel)) {
             stale.push_back(path);
         }
     }

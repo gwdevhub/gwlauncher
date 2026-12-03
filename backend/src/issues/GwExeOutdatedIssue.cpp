@@ -54,9 +54,9 @@ std::unique_ptr<Issue> checkGwExeOutdated(const Account& account) {
     if (!exe) {
         return nullptr;
     }
-    GwFileInfo latest;
+    gwnet::GwFileInfo latest;
     try {
-        latest = cachedLatestGwInfo();
+        latest = gwnet::cachedLatestGwInfo();
     } catch (const std::exception&) {
         // The check is quiet when ArenaNet can't be reached, as the Rust launcher's is.
         return nullptr;

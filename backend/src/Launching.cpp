@@ -165,7 +165,7 @@ void AppState::startGameAsync(const gwl::Account& account, std::optional<std::si
                            total ? static_cast<double>(finished) / static_cast<double>(total) : 0.0);
                 };
                 // A launch must not start an out-of-date Gw.exe, so the latest version is asked for fresh rather than from the cache.
-                gwl::clearCachedLatestGwInfo();
+                gwnet::clearCachedLatestGwInfo();
                 // The measurement and the checks run on this job's thread and the workers, and the job waits for their issues.
                 auto facts = std::make_shared<const gwl::MachineFacts>(gwl::measureMachine());
                 auto promise = std::make_shared<std::promise<gwl::IssueChecker::Issues>>();
