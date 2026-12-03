@@ -1,5 +1,6 @@
 #include "GwNet.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <stdexcept>
@@ -86,11 +87,14 @@ GwFileInfo requestFile(TcpConnection& connection, std::int32_t fileId) {
 // current one has arrived. 0x10000 is the largest size ArenaNet accepts; larger requests close the connection.
 const std::uint32_t kWindowBytes = 0x10000;
 
-void requestWindow(TcpConnection& connection) {
+// Asks for the next window of bytes. A window never asks for more than the file still has to send: asking for more (for a
+// file under 64 KB, the first window) makes the server reset the connection.
+void requestWindow(TcpConnection& connection, std::size_t outstanding) {
+    const std::uint32_t bytes = static_cast<std::uint32_t>(std::min<std::size_t>(kWindowBytes, outstanding));
     std::vector<std::uint8_t> request;
     appendU16LE(request, 0x7F3);
     appendU16LE(request, 0x8);
-    appendU32LE(request, kWindowBytes);
+    appendU32LE(request, bytes);
     connection.send(request);
 }
 
@@ -134,7 +138,7 @@ GwDownload downloadOpened(GwOpenDownload& open, const std::atomic<bool>& cancel,
     GwDownload download;
     download.compressed.reserve(total);
     if (total > 0) {
-        requestWindow(connection);
+        requestWindow(connection, total);
     }
     // Bytes received since the last window was requested. Once a full window has arrived, the next one is asked for.
     std::size_t sinceRequest = 0;
@@ -163,7 +167,7 @@ GwDownload downloadOpened(GwOpenDownload& open, const std::atomic<bool>& cancel,
 
         sinceRequest += chunkSize;
         if (sinceRequest >= kWindowBytes && download.compressed.size() < total) {
-            requestWindow(connection);
+            requestWindow(connection, total - download.compressed.size());
             sinceRequest -= kWindowBytes;
         }
     }
