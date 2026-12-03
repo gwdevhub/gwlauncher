@@ -21,7 +21,7 @@ class GwExeOutdatedIssue : public Issue {
 public:
     GwExeOutdatedIssue(std::string gwpath, std::filesystem::path exe) : gwpath_(std::move(gwpath)), exe_(std::move(exe)) {}
 
-    int severity() const override { return kWarning; }
+    int severity() const override { return kBlocking; }
     std::string message() const override { return "Gw.exe is out of date."; }
     void describe(Json& json) const override { json["canUpdateGwExe"] = true; }
 
@@ -30,6 +30,7 @@ public:
             {"title", "Updating Gw.exe"},
             {"heading", "Downloading the latest Gw.exe"},
             {"cancellable", true},
+            {"finished", "Gw.exe is up to date."},
             {"failure", "Gw.exe couldn't be updated. If the game is in a protected folder, run GW Launcher as administrator"},
         };
         const std::filesystem::path exe = exe_;
