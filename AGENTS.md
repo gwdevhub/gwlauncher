@@ -6,6 +6,11 @@
 - When a comment is needed, keep it to a single line and concise. Do not write multi-line comment blocks of prose.
 - The single-line rule does not apply to structural section banners (`// ===`/title/`// ===`) or to license/file headers.
 
+## Callbacks
+
+- Prefer C-style callbacks: a plain function pointer, plus a `void*` context argument where the callback needs state. Prefer them to `std::function`, `std::future` and capturing lambdas in APIs that other code calls.
+- State in the header which thread a callback runs on, and whether it may throw. Allow `nullptr` for an optional callback, and document it.
+
 ## Building
 
 Build with `scripts/build.py`, not the CMake presets directly. Run `bash bootstrap.sh` (Linux) or `bootstrap.bat` (Windows)

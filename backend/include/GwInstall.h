@@ -22,7 +22,7 @@ std::filesystem::path installGw(const std::filesystem::path& folder, const GwRep
 
 // Whether the Gw.exe at path is out of date: its CRC, continued over the latest file id, must match the one ArenaNet sends. A
 // missing file, or one that isn't a program, isn't: the check fails open.
-bool gwIsOutdated(const std::filesystem::path& path, const GwFileInfo& latest);
+bool gwIsOutdated(const std::filesystem::path& path, const gwnet::GwFileInfo& latest);
 
 // Replaces the Gw.exe at each path that isn't the latest build. Nothing is downloaded when they all are. The download is made once,
 // however many paths there are. Returns how many paths were replaced.
