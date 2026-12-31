@@ -331,6 +331,14 @@ void setValue(const Runtime& runtime, const std::string& key, const std::string&
     }
 }
 
+bool hasDirect3D9Mod(const Account& account) {
+    return std::any_of(account.mods.begin(), account.mods.end(), [](const Mod& mod) {
+        std::string name = mod.fileName.substr(mod.fileName.find_last_of("/\\") + 1);
+        std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        return mod.active && mod.kind == ModType::Dll && name == "d3d9.dll";
+    });
+}
+
 // Copies a Steam file into the prefix when the prefix's copy is missing, a different size, or older than Steam's.
 void copyIfChanged(const fs::path& from, const fs::path& to) {
     std::error_code error;
@@ -505,6 +513,10 @@ void startGame(const Account& original, const std::string& dir, std::uint32_t ti
             }
         }
         installDxvk(runtime);
+    } else if (hasDirect3D9Mod(account)) {
+        // Wine runs its own Direct3D 9 over a mod's d3d9.dll unless told otherwise; builtin stays as the fallback for the helper.
+        const std::string inherited = envOr("WINEDLLOVERRIDES", "");
+        overrides.emplace_back("WINEDLLOVERRIDES", (inherited.empty() ? "" : inherited + ";") + "d3d9=n,b");
     }
 
     // The helper reads the account in the same form as Accounts.json, with its paths in Wine's form.

@@ -79,6 +79,7 @@ Statements marked *(to confirm)* describe intended behaviour that the code doesn
 - A suspended launch holds the game until the user chooses Resume or Cancel. Cancel loads nothing.
 - Mods load in order after the game is suspended. After resuming, the launcher waits for its main window, then for input readiness. Each DLL load and each window/readiness wait uses the same Launch timeout from Settings > Advanced (default 20 seconds), even without mods. A timeout terminates the game and reports which step failed.
 - The existing CLI timeout argument controls all these steps on Windows and in the Wine/Proton helper on Linux.
+- On Linux, an account under the system's Wine with an active DLL mod named `d3d9.dll` (such as DXVK's) is launched with `d3d9=n,b` added to `WINEDLLOVERRIDES`, since Wine otherwise ignores the mod.
 - A Steam account needs Steam running. On Windows, Steam's client runs the game. On Linux, the game runs under Steam's Proton, with Steam's client files and DXVK in its own prefix, `steam-prefix`.
 - A non-Steam account on Linux runs under the system's Wine. If there's none, it runs under Steam's Proton, with its own prefix, `proton-prefix`.
 - Launch default client starts the default install with no account.
